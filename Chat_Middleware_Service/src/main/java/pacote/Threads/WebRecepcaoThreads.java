@@ -25,7 +25,8 @@ public class WebRecepcaoThreads implements Runnable {
             // Cada pedido do GlassFish é curto e passa quase todo o tempo esperando a rede;
             // Virtual Threads são baratas de criar e liberam a thread do sistema enquanto esperam.
             this.threads = Executors.newVirtualThreadPerTaskExecutor();
-            this.receptor = HttpServer.create(new InetSocketAddress(utils.getPortaRecepcaoWeb()), 0);
+            // Item 3: HTTPS (HTTP dentro do TLS) no lugar do HTTP
+            this.receptor = Util.criarServidorHttps(utils.getPortaRecepcaoWeb());
             this.receptor.setExecutor(this.threads);
             this.receptor.createContext("/mensagens", conexao -> {
                 try(conexao){
@@ -34,6 +35,8 @@ public class WebRecepcaoThreads implements Runnable {
                         return;
                     }
                     String json = new String(conexao.getRequestBody().readAllBytes(), "UTF-8");
+                    // Item 3: mostra no console que a mensagem chegou por TLS
+                    Util.mostrarTLS("web", conexao.getRemoteAddress().getAddress(), ((com.sun.net.httpserver.HttpsExchange) conexao).getSSLSession());
                     String resposta;
                     try{
                         // Item 1: grava no banco de dados (antes era no RepositorioDesktop.txt)

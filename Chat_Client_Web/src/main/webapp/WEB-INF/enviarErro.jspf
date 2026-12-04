@@ -3,7 +3,9 @@
     private void enviarErro(jakarta.servlet.http.HttpServletRequest request, String classeMetodo, Exception erro){
         try{
             String registro = request.getRemoteHost() + " | " + request.getRemoteAddr() + " | " + classeMetodo + " | " + erro;
-            java.net.HttpURLConnection conexao = (java.net.HttpURLConnection) java.net.URI.create("http://127.0.0.1:6665/logs/web").toURL().openConnection();
+            // Item 3: HTTPS, com o mesmo certificado de confiança do servidores.jspf
+            javax.net.ssl.HttpsURLConnection conexao = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://127.0.0.1:6665/logs/web").toURL().openConnection();
+            conexao.setSSLSocketFactory(getFabricaTLS());
             conexao.setConnectTimeout(2000);
             conexao.setReadTimeout(2000);
             conexao.setRequestMethod("POST");

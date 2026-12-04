@@ -6,14 +6,17 @@
 #   envia {"tipo":"BUSCAR"}        e recebe {"tipo":"CONVERSA","mensagens":[...]}
 #   envia {"tipo":"MENSAGEM",...}  e recebe {"tipo":"RESPOSTA","status":"OK","id":"..."}
 # Item 7: conhece os dois middlewares (A e B) e troca sozinho se o que está em uso cair.
+# Item 3: o socket é protegido com TLS (módulo ssl, que já vem com o Python).
 #
 # Uso: python cliente_chat.py [ipA:portaBase] [ipB:portaBase]
 #      (sem argumentos: localhost:6661 e localhost:6671)
 
 import base64
 import json
+import os
 import queue
 import socket
+import ssl
 import struct
 import sys
 import threading
@@ -45,6 +48,13 @@ URL_PUBLICIDADE = "http://" + SERVIDORES[0].split(":")[0] + ":8080/publicidade/"
 GRUPO_MULTICAST = "230.0.0.10"
 PORTA_MULTICAST = 6690
 
+# Item 3: criptografia com TLS. O cliente só aceita o middleware que apresentar o certificado
+# middleware.pem (gerado pelo certificados/gerar_certificados.bat). O contexto também confere
+# se o IP em que conectou está no certificado e combina a chave da sessão (AES-GCM) no handshake.
+CERTIFICADO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "certificados", "middleware.pem")
+contexto_tls = ssl.create_default_context(cafile=CERTIFICADO)
+tls_mostrado = False  # mostra a versão do TLS no console só na primeira conexão
+
 # Mesmas opções do cliente desktop Java
 CORES = [("Azul", "blue"), ("Rosa", "pink"), ("Verde", "green")]
 AVATARES = [("Homem", "AvatarHomem.png"), ("Mulher", "AvatarMulher.png"), ("Indeterminado", "AvatarIndeterminado.png")]
@@ -69,13 +79,23 @@ servidor_atual = 0
 
 def conectar():
     """Item 7: abre o socket no middleware em uso; se ele não responder, tenta o outro e passa a usá-lo."""
-    global servidor_atual
+    global servidor_atual, tls_mostrado
     ultimo_erro = None
     for tentativa in range(len(SERVIDORES)):
         indice = (servidor_atual + tentativa) % len(SERVIDORES)
         ip, porta_base = SERVIDORES[indice].split(":")
         try:
-            conexao = socket.create_connection((ip, int(porta_base) + DESLOCAMENTO_TERCEIRO), timeout=2)
+            bruto = socket.create_connection((ip, int(porta_base) + DESLOCAMENTO_TERCEIRO), timeout=2)
+            try:
+                # Item 3: "embrulha" o socket TCP no TLS; aqui acontece o handshake
+                conexao = contexto_tls.wrap_socket(bruto, server_hostname=ip)
+            except OSError:
+                bruto.close()
+                raise
+            if not tls_mostrado:
+                print("TLS com o middleware " + NOMES_SERVIDORES[indice] + ": " + conexao.version() + " "
+                      + conexao.cipher()[0])
+                tls_mostrado = True
             if indice != servidor_atual:
                 print("middleware " + NOMES_SERVIDORES[servidor_atual] + " indisponível, usando o middleware "
                       + NOMES_SERVIDORES[indice])

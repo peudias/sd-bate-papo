@@ -29,3 +29,9 @@ replay_pid*
 Thumbs.db
 Desktop.ini
 .DS_Store
+
+# Item 3: chaves e certificados do TLS, gerados pelo certificados/gerar_certificados.bat.
+# A chave privada nunca vai para o GitHub; cada grupo gera os seus.
+certificados/*.p12
+certificados/*.pem
+Chat_Client_Web/src/main/webapp/WEB-INF/confianca.p12

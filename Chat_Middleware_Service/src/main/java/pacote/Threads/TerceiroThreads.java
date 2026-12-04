@@ -28,9 +28,8 @@ public class TerceiroThreads implements Runnable {
     @Override
     public void run() {
         try{
-            this.receptor = new ServerSocket();
-            this.receptor.setReuseAddress(true);
-            this.receptor.bind(new java.net.InetSocketAddress(utils.getPortaTerceiro()));
+            // Item 3: ServerSocket com TLS; o Python conecta com o módulo ssl e o JSON trafega cifrado
+            this.receptor = Util.criarServerSocketTLS(utils.getPortaTerceiro());
             while(!this.statusServidor){
                 this.client = receptor.accept();
                 Socket conexao = this.client;
@@ -49,6 +48,7 @@ public class TerceiroThreads implements Runnable {
                                 resposta = Util.lerMensagensDesktop();
                             } else {
                                 // mensagem nova: mesmo caminho dos outros clientes (banco + replicação)
+                                Util.mostrarTLS("python", conexao.getInetAddress(), ((javax.net.ssl.SSLSocket) conexao).getSession()); // Item 3
                                 resposta = Util.receberMensagem(json, "python");
                             }
                         } catch(Exception error){

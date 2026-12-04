@@ -30,7 +30,8 @@ public class LogRecepcaoThreads implements Runnable {
             // então mais threads só ficariam esperando a vez de gravar. O pool fixo também limita o uso
             // de recursos se algum cliente entrar em loop enviando erros, sem afetar os outros serviços.
             this.threads = Executors.newFixedThreadPool(4);
-            this.receptor = HttpServer.create(new InetSocketAddress(utils.getPortaRecepcaoLog()), 0);
+            // Item 3: HTTPS (HTTP dentro do TLS) no lugar do HTTP
+            this.receptor = Util.criarServidorHttps(utils.getPortaRecepcaoLog());
             this.receptor.setExecutor(this.threads);
             this.receptor.createContext("/logs/", conexao -> {
                 try(conexao){

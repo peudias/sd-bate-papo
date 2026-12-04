@@ -24,7 +24,8 @@ public class WebEnvioThreads implements Runnable {
             // Cada pedido do GlassFish é curto e passa quase todo o tempo esperando a rede;
             // Virtual Threads são baratas de criar e liberam a thread do sistema enquanto esperam.
             threads = Executors.newVirtualThreadPerTaskExecutor();
-            emissor = HttpServer.create(new InetSocketAddress(utils.getPortaEnvioWeb()), 0);
+            // Item 3: HTTPS (HTTP dentro do TLS) no lugar do HTTP
+            emissor = Util.criarServidorHttps(utils.getPortaEnvioWeb());
             emissor.setExecutor(threads);
             emissor.createContext("/mensagens", conexao -> {
                 try(conexao){

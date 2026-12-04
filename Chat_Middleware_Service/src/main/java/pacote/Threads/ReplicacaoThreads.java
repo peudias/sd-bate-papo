@@ -26,7 +26,8 @@ public class ReplicacaoThreads implements Runnable {
     public void run() {
         try{
             this.threads = Executors.newVirtualThreadPerTaskExecutor();
-            this.receptor = HttpServer.create(new InetSocketAddress(utils.getPortaReplicacao()), 0);
+            // Item 3: HTTPS; a replicação entre os middlewares também é cifrada
+            this.receptor = Util.criarServidorHttps(utils.getPortaReplicacao());
             this.receptor.setExecutor(this.threads);
             this.receptor.createContext("/replicacao", conexao -> {
                 try(conexao){
@@ -36,6 +37,7 @@ public class ReplicacaoThreads implements Runnable {
                         return;
                     }
                     String json = new String(conexao.getRequestBody().readAllBytes(), "UTF-8");
+                    Util.mostrarTLS("replicacao", conexao.getRemoteAddress().getAddress(), ((com.sun.net.httpserver.HttpsExchange) conexao).getSSLSession()); // Item 3
                     String resposta;
                     try{
                         resposta = Util.receberReplica(json);

@@ -20,9 +20,8 @@ public class DesktopRecepcaoThreads implements Runnable {
     @Override
     public void run() {
         try{
-            this.receptor = new ServerSocket();
-            this.receptor.setReuseAddress(true);
-            this.receptor.bind(new java.net.InetSocketAddress(utils.getPortaRecepcaoDesktop()));
+            // Item 3: ServerSocket com TLS; o ObjectInputStream passa a ler de dentro do canal cifrado
+            this.receptor = Util.criarServerSocketTLS(utils.getPortaRecepcaoDesktop());
             while(!this.statusServidor){
                 this.client = receptor.accept();
                 Socket conexao = this.client;
@@ -33,6 +32,8 @@ public class DesktopRecepcaoThreads implements Runnable {
                     try(conexao){
                         ObjectInputStream reader = new ObjectInputStream(conexao.getInputStream());
                         String json = reader.readUTF();
+                        // Item 3: mostra no console que a mensagem chegou por TLS
+                        Util.mostrarTLS("desktop", conexao.getInetAddress(), ((javax.net.ssl.SSLSocket) conexao).getSession());
                         String resposta;
                         try {
                             // Item 1: grava no banco de dados (antes era no RepositorioDesktop.txt)

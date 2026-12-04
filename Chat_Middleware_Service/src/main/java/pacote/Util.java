@@ -16,7 +16,18 @@ import java.io.File;
 import java.io.FileWriter;
 import java.net.HttpURLConnection;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.ServerSocket;
 import java.net.URI;
+import java.io.FileInputStream;
+import java.security.KeyStore;
+import javax.net.ssl.HttpsURLConnection;
+import javax.net.ssl.KeyManagerFactory;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLSession;
+import javax.net.ssl.TrustManagerFactory;
+import com.sun.net.httpserver.HttpsConfigurator;
+import com.sun.net.httpserver.HttpsServer;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
@@ -116,6 +127,62 @@ public class Util {
        portaTerceiro = portaBase + 6;   // Item 4
    }
 
+   // Item 3: criptografia com TLS (o mesmo protocolo do HTTPS).
+   // O TLS cifra o canal inteiro: tudo o que passa pelo socket (o JSON das mensagens) vira bytes ilegíveis na rede.
+   // No começo de cada conexão acontece o "handshake": o middleware mostra o seu certificado, o cliente confere
+   // se confia nele, e os dois combinam uma chave de sessão nova. Daí em diante tudo é cifrado com AES-GCM.
+   // Arquivos gerados pelo certificados/gerar_certificados.bat:
+   //   middleware.p12 = chave privada + certificado (só os middlewares têm)
+   //   confianca.p12  = certificado público (para o middleware conferir o parceiro na replicação)
+   private static String pastaCertificados = "../certificados/";
+   private static final String SENHA_CERTIFICADOS = "sdchat2026";
+   private static SSLContext contextoTLS;
+
+   public static synchronized SSLContext getContextoTLS() throws Exception {
+       if(contextoTLS == null){
+           char[] senha = SENHA_CERTIFICADOS.toCharArray();
+           // chave privada + certificado: usados para provar aos clientes que este é o middleware de verdade
+           KeyStore chaves = KeyStore.getInstance("PKCS12");
+           try(FileInputStream arquivo = new FileInputStream(pastaCertificados + "middleware.p12")){
+               chaves.load(arquivo, senha);
+           }
+           KeyManagerFactory gerenteChaves = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
+           gerenteChaves.init(chaves, senha);
+           // certificado em que este middleware confia, quando ele é o cliente (replicação com o parceiro)
+           KeyStore confianca = KeyStore.getInstance("PKCS12");
+           try(FileInputStream arquivo = new FileInputStream(pastaCertificados + "confianca.p12")){
+               confianca.load(arquivo, senha);
+           }
+           TrustManagerFactory gerenteConfianca = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+           gerenteConfianca.init(confianca);
+           contextoTLS = SSLContext.getInstance("TLS");
+           contextoTLS.init(gerenteChaves.getKeyManagers(), gerenteConfianca.getTrustManagers(), null);
+       }
+       return contextoTLS;
+   }
+
+   // Item 3: ServerSocket com TLS, no lugar do new ServerSocket() (serviços Desktop e Terceiro)
+   public static ServerSocket criarServerSocketTLS(int porta) throws Exception {
+       ServerSocket servidor = getContextoTLS().getServerSocketFactory().createServerSocket();
+       servidor.setReuseAddress(true);
+       servidor.bind(new InetSocketAddress(porta));
+       return servidor;
+   }
+
+   // Item 3: servidor HTTPS, no lugar do HttpServer.create() (serviços Web, Logs e Replicação)
+   public static HttpsServer criarServidorHttps(int porta) throws Exception {
+       HttpsServer servidor = HttpsServer.create(new InetSocketAddress(porta), 0);
+       servidor.setHttpsConfigurator(new HttpsConfigurator(getContextoTLS()));
+       return servidor;
+   }
+
+   // Item 3: mostra no console a versão do TLS e o conjunto de algoritmos combinados no handshake
+   // (ex.: TLSv1.3 TLS_AES_256_GCM_SHA384 = AES de 256 bits no modo GCM, com SHA-384)
+   public static void mostrarTLS(String servico, InetAddress cliente, SSLSession sessao){
+       System.out.println("TLS " + servico + " " + cliente.getHostAddress() + ": "
+               + sessao.getProtocol() + " " + sessao.getCipherSuite());
+   }
+
    public String getPathLogs(){
        return this.pathLogs;
    }
@@ -202,7 +269,7 @@ public class Util {
    private static String urlReplicacaoParceiro(){
        String ip = parceiro.split(":")[0];
        int portaBase = Integer.parseInt(parceiro.split(":")[1]);
-       return "http://" + ip + ":" + (portaBase + 5) + "/replicacao";
+       return "https://" + ip + ":" + (portaBase + 5) + "/replicacao"; // Item 3: HTTPS
    }
 
    // Item 7: replicação contínua. Envia a mensagem em JSON ao outro middleware, que grava no banco dele.
@@ -211,7 +278,9 @@ public class Util {
    public static void replicarMensagem(Mensagem mensagem){
        if(parceiro == null) return;
        try{
-           HttpURLConnection conexao = (HttpURLConnection) URI.create(urlReplicacaoParceiro()).toURL().openConnection();
+           HttpsURLConnection conexao = (HttpsURLConnection) URI.create(urlReplicacaoParceiro()).toURL().openConnection();
+           // Item 3: a replicação entre A e B também é cifrada; o certificado do parceiro é conferido
+           conexao.setSSLSocketFactory(getContextoTLS().getSocketFactory());
            conexao.setConnectTimeout(1000);
            conexao.setReadTimeout(3000);
            conexao.setRequestMethod("POST");
@@ -248,7 +317,9 @@ public class Util {
    public static void sincronizarComParceiro(){
        if(parceiro == null) return;
        try{
-           HttpURLConnection conexao = (HttpURLConnection) URI.create(urlReplicacaoParceiro()).toURL().openConnection();
+           HttpsURLConnection conexao = (HttpsURLConnection) URI.create(urlReplicacaoParceiro()).toURL().openConnection();
+           // Item 3: a replicação entre A e B também é cifrada; o certificado do parceiro é conferido
+           conexao.setSSLSocketFactory(getContextoTLS().getSocketFactory());
            conexao.setConnectTimeout(1000);
            conexao.setReadTimeout(5000);
            String json = new String(conexao.getInputStream().readAllBytes(), "UTF-8");

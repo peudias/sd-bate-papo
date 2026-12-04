@@ -25,6 +25,15 @@ public class Run {
         }
         System.out.println("Middleware " + Util.nomeMiddleware + " | banco " + Util.nomeBanco + "@" + Util.servidorBanco
                 + " | parceiro " + Util.parceiro);
+        // Item 3: carrega a chave e o certificado do TLS logo ao ligar; sem eles nenhum serviço funciona
+        try{
+            Util.getContextoTLS();
+            System.out.println("TLS: certificado carregado (certificados/middleware.p12)");
+        } catch(Exception error){
+            System.out.println("Run::main: certificados do TLS não encontrados: " + error.getMessage());
+            JOptionPane.showMessageDialog(null, "Certificados do TLS não encontrados.\nRode certificados\\gerar_certificados.bat e abra o middleware de novo.");
+            System.exit(1);
+        }
         try{
             // Item 7: antes de carregar a conversa, busca no parceiro o que este banco ainda não tem
             Util.sincronizarComParceiro();

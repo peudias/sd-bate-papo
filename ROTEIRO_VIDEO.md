@@ -9,7 +9,7 @@ Roteiro do vídeo do Trabalho 1. Cada item é preenchido quando fica pronto no c
 | 7. Middleware reserva e failover | ✅ pronto |
 | 4. Cliente em outra linguagem | ✅ pronto |
 | 5. Publicidade multicast | ✅ pronto |
-| 3. Criptografia | ⏳ a preencher |
+| 3. Criptografia (TLS) | ✅ pronto |
 
 ---
 
@@ -45,6 +45,7 @@ Preencher na hora, com o `ipconfig` de cada máquina:
 
 - [ ] MySQL configurado em cada PC de banco (`banco/configurar_mysql_windows.ps1`, como Administrador).
 - [ ] Tabela `mensagens` **vazia** antes de gravar, para a demonstração começar limpa.
+- [ ] Certificados gerados **com os IPs dos PCs do middleware A e do B**: `certificados\gerar_certificados.bat IP-DO-A IP-DO-B`. Depois, copiar a pasta `certificados` para **todos** os PCs (o `middleware.p12`, que tem a chave privada, só precisa ir para os PCs dos middlewares).
 - [ ] JARs gerados (*Clean and Build* em cada projeto) e testados pelos `.bat`, **com o NetBeans fechado**.
 - [ ] Firewall liberado com `liberar_firewall_rede.ps1` (como Administrador) em **todos** os PCs: middleware 6661–6677, GlassFish 8080 e multicast UDP 6690. O MySQL 3306 é liberado pelo `configurar_mysql_windows.ps1`.
 - [ ] Pasta `publicidade/` copiada para `glassfish/domains/domain1/docroot/publicidade` no PC do GlassFish (ao lado da `figurinhas`).
@@ -391,9 +392,67 @@ Procure pelos comentários `Item 5`.
 4. Mostrar a pasta `publicidade` e abrir `http://<IP do GlassFish>:8080/publicidade/propaganda1.png` no navegador: é um arquivo comum servido por HTTP.
 5. (Item 7) Ativar a publicidade também no B e derrubar o A: depois de alguns segundos, o B assume os avisos e as propagandas continuam trocando.
 
-## Parte 8 — Item 3: criptografia ⏳
+## Parte 8 — Item 3: criptografia com TLS ✅
 
-*A preencher.* Explicar a técnica escolhida e mostrar a mensagem cifrada trafegando, além do código que cifra e decifra.
+### 8.1 Ensinar a tecnologia (antes do código)
+
+**Falar:**
+- **O problema:** sem criptografia, o JSON das mensagens passa pela rede como texto. Qualquer um na mesma rede (Wi-Fi, hotspot) consegue ler a conversa com um programa como o Wireshark, ou até se passar pelo middleware.
+- **Criptografia simétrica (AES):** a mesma chave cifra e decifra. É rápida, mas os dois lados precisam ter a chave sem que ninguém a veja no caminho.
+- **Criptografia assimétrica (RSA):** um par de chaves. A **pública** pode ser distribuída; o que só a **privada** consegue fazer prova a identidade do dono. Resolve o problema de combinar a chave sem expô-la.
+- **AES-GCM:** o modo do AES que, além de cifrar, coloca um "lacre" (tag de autenticação). Se alguém alterar um byte no caminho, o lacre não confere e a mensagem é descartada. Por isso é chamada de **criptografia autenticada**.
+- **Certificado:** um arquivo com a chave pública do servidor, o nome dele e **para quais IPs ele vale**. Nós geramos o nosso com o `keytool` do JDK (certificado autoassinado, como uma autoridade certificadora própria do grupo).
+- **TLS** (o "S" do HTTPS) junta tudo isso. No começo de cada conexão acontece o **handshake**:
+  1. o cliente pede a conexão segura;
+  2. o middleware mostra o **certificado**;
+  3. o cliente confere se confia nele e se o IP está no certificado; se não, **recusa**;
+  4. os dois combinam uma **chave de sessão nova** (troca de chaves), sem que ela passe pela rede;
+  5. a partir daí, todo o tráfego é cifrado com **AES-256-GCM**.
+- **Por que TLS e não um AES "feito à mão":** o enunciado pede para não inventar algoritmo, e o TLS é o padrão da internet. Escolhemos o TLS 1.3, que já usa o AES-GCM por dentro: `TLS_AES_256_GCM_SHA384`.
+- **Gerenciamento de chaves:** a **chave privada** fica só nos middlewares (`middleware.p12`). Os clientes recebem só o **certificado público** (`confianca.p12` para Java, `middleware.pem` para Python). Os arquivos **não vão para o GitHub** (`.gitignore`): cada instalação gera os seus.
+
+**Desenho para mostrar:**
+```
+                    certificado público (confia)            chave privada + certificado
+Desktop (Java) ──TLS: ObjectStream + JSON──┐
+GlassFish (web) ──HTTPS: JSON─────────────┼──► Middleware A ──HTTPS (replicação)──► Middleware B
+Python ──TLS: JSON (módulo ssl)───────────┘
+Navegador ──HTTP 8080 ou HTTPS 8181──► GlassFish        Multicast UDP: só o nome da propaganda (público)
+```
+
+**O que fica fora do TLS, e por quê (falar):**
+- **Multicast da publicidade:** é UDP, e o TLS só funciona sobre TCP. Ele carrega apenas o nome de uma imagem pública, nenhuma conversa.
+- **Navegador ↔ GlassFish:** o trecho que o enunciado pede é cliente ↔ middleware, e no cliente web quem conversa com o middleware é o GlassFish, já por HTTPS. Se quiser, o navegador também pode abrir pelo HTTPS do GlassFish (`https://IP:8181/Chat_Client_Web/`); a publicidade passa a usar **WSS** (WebSocket com TLS) sozinha. O navegador avisa que o certificado do GlassFish é próprio.
+
+### 8.2 Mostrar o código
+
+Procure pelos comentários `Item 3`.
+
+1. **`certificados/gerar_certificados.bat`**: os três comandos do `keytool`:
+   - `-genkeypair`: cria o par de chaves RSA 2048 e o certificado, com os IPs no campo **SAN**;
+   - `-exportcert`: exporta só o certificado público;
+   - `-importcert`: monta o arquivo de confiança dos clientes Java.
+2. **Middleware, `Util.java`**
+   - `getContextoTLS()`: carrega a chave privada (`KeyManagerFactory`) e o certificado de confiança (`TrustManagerFactory`) e cria o `SSLContext`.
+   - `criarServerSocketTLS()`: substitui o `new ServerSocket()`. Usado em `DesktopEnvioThreads`, `DesktopRecepcaoThreads` e `TerceiroThreads`.
+   - `criarServidorHttps()`: substitui o `HttpServer.create()`. Usado em `WebEnvioThreads`, `WebRecepcaoThreads`, `LogRecepcaoThreads` e `ReplicacaoThreads`.
+   - `replicarMensagem()` e `sincronizarComParceiro()`: `HttpsURLConnection`, então a cópia A → B também é cifrada.
+   - `mostrarTLS()`: escreve no console a versão e os algoritmos combinados.
+   - **Ponto importante:** o resto do código **não mudou**. O `ObjectOutputStream`, o JSON e o banco continuam iguais; o TLS fica "por baixo", no socket.
+3. **Middleware, `Run.java`**: carrega os certificados ao ligar e avisa se eles não existirem.
+4. **Desktop, `Util.java`**: `getContextoTLS()` com o `confianca.p12` e o `conectar()` criando um `SSLSocket`, com a conferência do IP (`setEndpointIdentificationAlgorithm("HTTPS")`) e o `startHandshake()`.
+5. **Web, `WEB-INF/servidores.jspf`**: `getFabricaTLS()` lê o `WEB-INF/confianca.p12`, e o `abrirConexao()` passa a usar `https://`.
+6. **Python, `cliente_chat.py`**: `ssl.create_default_context(cafile="middleware.pem")` e, no `conectar()`, o `wrap_socket()` que "embrulha" o socket TCP no TLS.
+
+### 8.3 Demonstração
+
+1. Mostrar o certificado: `keytool -list -v -keystore certificados\middleware.p12 -storepass sdchat2026`. Apontar o dono (CN), a validade e os IPs (SubjectAlternativeName).
+2. Mandar uma mensagem de cada tipo de cliente e mostrar a janela preta do middleware:
+   `TLS desktop 192.168.x.x: TLSv1.3 TLS_AES_256_GCM_SHA384`, e o mesmo para `web` e `python`.
+3. Mostrar no console do Python a linha `TLS com o middleware A: TLSv1.3 TLS_AES_256_GCM_SHA384`.
+4. **Cliente sem criptografia é recusado:** abrir o cliente desktop **antigo da aula** (sem TLS) apontando para o middleware. Ele não consegue conversar ("Servidor em manutenção"), e o middleware mostra `Unsupported or unrecognized SSL message`.
+5. (Opcional, impressiona) **Wireshark** na placa de rede: filtrar `tcp.port == 6667` e mandar uma mensagem pelo Python. Aparece `TLSv1.3 Application Data` com bytes ilegíveis, em vez do JSON.
+6. (Item 7) Derrubar o A: os clientes passam para o B, também por TLS (`TLS ... ` aparece na janela do B).
 
 ---
 

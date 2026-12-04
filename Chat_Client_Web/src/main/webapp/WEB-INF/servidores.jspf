@@ -7,16 +7,38 @@
     // qual dos dois está sendo usado agora (começa pelo principal)
     private static volatile int servidorAtual = 0;
 
+    // Item 3: criptografia com TLS. O GlassFish conversa com o middleware por HTTPS e só aceita o middleware
+    // que apresentar o certificado guardado em WEB-INF/confianca.p12 (copiado pelo certificados/gerar_certificados.bat).
+    private static javax.net.ssl.SSLSocketFactory fabricaTLS;
+
+    private synchronized javax.net.ssl.SSLSocketFactory getFabricaTLS() throws Exception {
+        if(fabricaTLS == null){
+            java.security.KeyStore confianca = java.security.KeyStore.getInstance("PKCS12");
+            try(java.io.InputStream arquivo = getServletContext().getResourceAsStream("/WEB-INF/confianca.p12")){
+                confianca.load(arquivo, "sdchat2026".toCharArray());
+            }
+            javax.net.ssl.TrustManagerFactory gerenteConfianca = javax.net.ssl.TrustManagerFactory.getInstance(
+                    javax.net.ssl.TrustManagerFactory.getDefaultAlgorithm());
+            gerenteConfianca.init(confianca);
+            javax.net.ssl.SSLContext contexto = javax.net.ssl.SSLContext.getInstance("TLS");
+            contexto.init(null, gerenteConfianca.getTrustManagers(), null);
+            fabricaTLS = contexto.getSocketFactory();
+        }
+        return fabricaTLS;
+    }
+
     // Abre a conexão HTTP no middleware em uso; se ele não responder, tenta o outro e passa a usar esse.
     // deslocamento: 2 = buscar a conversa com GET (antes 6663), 3 = enviar mensagem com POST (antes 6664)
-    private java.net.HttpURLConnection abrirConexao(int deslocamento, String caminho, String metodo) throws Exception {
+    private javax.net.ssl.HttpsURLConnection abrirConexao(int deslocamento, String caminho, String metodo) throws Exception {
         Exception ultimoErro = null;
         for(int tentativa = 0; tentativa < SERVIDORES.length; tentativa++){
             int indice = (servidorAtual + tentativa) % SERVIDORES.length;
             String ip = SERVIDORES[indice].split(":")[0];
             int porta = Integer.parseInt(SERVIDORES[indice].split(":")[1]) + deslocamento;
             try{
-                java.net.HttpURLConnection conexao = (java.net.HttpURLConnection) java.net.URI.create("http://" + ip + ":" + porta + caminho).toURL().openConnection();
+                // Item 3: https no lugar de http
+                javax.net.ssl.HttpsURLConnection conexao = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://" + ip + ":" + porta + caminho).toURL().openConnection();
+                conexao.setSSLSocketFactory(getFabricaTLS());
                 conexao.setConnectTimeout(2000);
                 conexao.setReadTimeout(3000);
                 // o método e o corpo precisam ser definidos antes de conectar

@@ -13,7 +13,9 @@
         <script>
             function conectar() {
                 // mesmo servidor e aplicação desta página: ws://servidor:8080/Chat_Client_Web/publicidade
-                var ws = new WebSocket("ws://" + location.host + "<%=request.getContextPath()%>/publicidade");
+                // Item 3: se a página foi aberta por HTTPS (porta 8181 do GlassFish), usa WSS, o WebSocket com TLS
+                var protocolo = (location.protocol === "https:") ? "wss://" : "ws://";
+                var ws = new WebSocket(protocolo + location.host + "<%=request.getContextPath()%>/publicidade");
                 ws.onmessage = function (evento) {
                     var aviso = JSON.parse(evento.data); // desserializa o JSON do aviso
                     if (aviso.tipo === "PUBLICIDADE") {
