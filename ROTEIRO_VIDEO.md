@@ -46,12 +46,16 @@ O GlassFish fica **no PC do middleware A**: os clientes desktop e Python buscam 
 ### Checklist
 
 - [ ] MySQL configurado em cada PC de banco (`banco/configurar_mysql_windows.ps1`, como Administrador).
-- [ ] Tabela `mensagens` **vazia** antes de gravar, para a demonstração começar limpa.
+- [ ] Tabela `mensagens` **vazia nos dois bancos** antes de gravar, para a demonstração começar limpa. Apagar exige o `root` (o usuário `chat` só lê e grava). **Com os middlewares fechados**, porque eles guardam a conversa na memória ao ligar:
+  - PC do banco A: `& "C:\Program Files\MySQL\MySQL Server 8.4\bin\mysql.exe" -u root -p -e "TRUNCATE TABLE chat_sd.mensagens;"`
+  - PC do banco B: `& "C:\Program Files\MySQL\MySQL Server 8.4\bin\mysql.exe" -u root -p -e "TRUNCATE TABLE chat_sd_b.mensagens;"`
 - [ ] Certificados gerados **com os IPs dos PCs do middleware A e do B**: `certificados\gerar_certificados.bat IP-DO-A IP-DO-B`. Depois, copiar a pasta `certificados` para **todos** os PCs (o `middleware.p12`, que tem a chave privada, só precisa ir para os PCs dos middlewares).
 - [ ] JARs e WAR gerados (*Clean and Build* em cada projeto) e testados pelos `.bat`, **com o NetBeans fechado**. O GlassFish sobe e publica o web pelo `Chat_Client_Web\iniciar-glassfish.bat` (passo a passo completo no `README.md`).
 - [ ] Firewall liberado com `liberar_firewall_rede.ps1` (como Administrador) em **todos** os PCs: middleware 6661–6677, GlassFish 8080 e multicast UDP 6690. O MySQL 3306 é liberado pelo `configurar_mysql_windows.ps1`.
-- [ ] IPs trocados nos `.bat` (`iniciar-middleware-A.bat`, `iniciar-middleware-B.bat`, `iniciar-desktop.bat`) e no `WEB-INF/servidores.jspf` do cliente web (depois, *Clean and Build* e redeploy no GlassFish).
+- [ ] IPs trocados nos `.bat` (`iniciar-middleware-A.bat`, `iniciar-middleware-B.bat`, `iniciar-desktop.bat`, `iniciar-python.bat`) e no `WEB-INF/servidores.jspf` do cliente web (depois, *Clean and Build* e redeploy no GlassFish).
+- [ ] Serviços ativados no painel **dos dois** middlewares (Desktop, Web, Terceiro, Logs e Publicidade).
 - [ ] Câmera ligada e com o rosto aparecendo para cada integrante que for falar.
+- [ ] Um **ensaio completo** da Parte 9 antes da gravação valendo.
 - [ ] Um terminal aberto com o comando de consulta ao banco já digitado.
 
 ---
@@ -64,13 +68,15 @@ O GlassFish fica **no PC do middleware A**: os clientes desktop e Python buscam 
 | 1 | Infraestrutura: computadores, IPs e o que roda em cada um | | 2 min |
 | 2 | Arquitetura do chat (o que já existia da aula) | | 2 min |
 | 3 | **Item 1: banco de dados remoto** | | 4 min |
-| 4 | Item 2: JSON | | — |
+| 4 | Item 2: JSON | | 3 min |
 | 5 | Item 7: middleware reserva e failover | | 5 min |
 | 6 | Item 4: cliente em outra linguagem | | 4 min |
 | 7 | Item 5: publicidade multicast | | 4 min |
-| 8 | Item 3: criptografia | | — |
-| 9 | Demonstração final: 6 clientes + queda do middleware A | | 3 min |
+| 8 | Item 3: criptografia | | 4 min |
+| 9 | Demonstração final: 6 clientes + queda do middleware A | | 5 min |
 | 10 | Encerramento | | 30 s |
+
+Total: cerca de **35 minutos**. Se precisar encurtar, reduza as demonstrações das Partes 3 a 8 (a Parte 9 mostra tudo de novo), nunca a explicação da tecnologia.
 
 ---
 
@@ -457,12 +463,69 @@ Procure pelos comentários `Item 3`.
 
 ---
 
-## Parte 9 — Demonstração final
+## Parte 9 — Demonstração final: tudo junto ✅
 
-- 2 clientes **web** + 2 **desktop** + 2 da **outra linguagem**, ao mesmo tempo, trocando mensagens entre todos os tipos.
-- Propaganda trocando de forma sincronizada em todos eles.
-- Desligar o **middleware A** e mostrar a conversa continuando pelo **B**.
+As partes anteriores mostram cada item separado. Aqui é **uma sequência só, sem cortes**, com tudo funcionando ao mesmo tempo. É a parte que prova o "Demonstração em rede distribuída" (5 pts).
+
+### 9.1 Montagem (antes de apertar o REC)
+
+**Onde fica cada janela** (exemplo com 2 PCs; com mais PCs, espalhar os clientes):
+
+| PC | Janelas abertas |
+|---|---|
+| PC 1 (A + GlassFish) | janela do **middleware A**, `desktop 1`, `python 1`, `web 1` (navegador) |
+| PC 2 (B) | janela do **middleware B**, `desktop 2`, `python 2`, `web 2` (navegador) |
+| Qualquer PC | um terminal com as consultas aos dois bancos já digitadas (abaixo) |
+
+**Nicknames que dizem o tipo de cliente**, para quem assiste saber quem mandou o quê: `ana-desktop`, `bia-desktop`, `caio-web`, `duda-web`, `edu-python`, `fabi-python` (troque pelos nomes do grupo).
+
+**Consultas prontas no terminal.** O usuário `chat` acessa os dois bancos pela rede (troque os IPs):
+
+```powershell
+& "C:\Program Files\MySQL\MySQL Server 8.4\bin\mysql.exe" -u chat -pchat123 -h IP-DO-A -e "SELECT COUNT(*) AS banco_A FROM chat_sd.mensagens; SELECT remetente, conteudo, origem FROM chat_sd.mensagens ORDER BY data_hora DESC LIMIT 6;"
+```
+```powershell
+& "C:\Program Files\MySQL\MySQL Server 8.4\bin\mysql.exe" -u chat -pchat123 -h IP-DO-B -e "SELECT COUNT(*) AS banco_B FROM chat_sd_b.mensagens; SELECT remetente, conteudo, origem FROM chat_sd_b.mensagens ORDER BY data_hora DESC LIMIT 6;"
+```
+
+**Tela:** se cada PC for filmado separado, combinar quem grava qual tela. Se for uma gravação só, deixar as janelas lado a lado, sem sobrepor a área da propaganda.
+
+### 9.2 Sequência (cerca de 5 minutos)
+
+| # | Fazer | Falar | Comprova |
+|---|---|---|---|
+| 1 | Mostrar as 6 janelas de clientes e as janelas dos dois middlewares. | "São 2 clientes de cada tipo, em computadores diferentes, ligados aos dois middlewares." | 6 instâncias, rede distribuída |
+| 2 | Cada cliente manda uma mensagem, um de cada vez: `ana-desktop` grita, `caio-web` manda figurinha, `edu-python` sussurra, e assim por diante. | "A mensagem do Python aparece no web e no desktop, e vice-versa." | comunicação entre todos os tipos, JSON |
+| 3 | Esperar a troca da propaganda (até 10 s) e apontar os três tipos de cliente. | "A propaganda trocou no mesmo instante em todos, por um aviso multicast do middleware A." | publicidade sincronizada |
+| 4 | Mostrar a janela do **A** (`TLS desktop ...`, `TLS web ...`, `TLS python ...`) e a do **B** (`TLS replicacao ...`). | "Cada mensagem chegou cifrada com TLS 1.3 e AES-256-GCM, e foi copiada para o B também cifrada." | criptografia, replicação |
+| 5 | Rodar as duas consultas: mesma contagem e as mesmas mensagens nos dois bancos. | "O banco A está no PC 1 e o banco B no PC 2. A mesma mensagem está nos dois, sem duplicar, porque o id (UUID) é a chave." | banco remoto, dois bancos, consistência |
+| 6 | **Fechar a janela do middleware A.** | "Agora o servidor principal caiu." | queda do principal |
+| 7 | Mostrar os clientes: os títulos e a página web passam para "conectado ao middleware **B**". | "Ninguém trocou nada à mão: cada cliente conhece os dois endereços e passou sozinho para o reserva." | failover automático |
+| 8 | Mandar novas mensagens de um desktop, um web e um Python. | "O chat continua entre todos os tipos de cliente, agora pelo B." | continuidade no reserva |
+| 9 | Rodar a consulta do **banco B**: as mensagens novas estão lá. Mostrar a janela do B com `TLS desktop/web/python`. | "O B recebe, guarda no banco dele e distribui, também com TLS." | B persiste e distribui |
+| 10 | Esperar a próxima propaganda (o B assume em alguns segundos). | "A propaganda continua: o B percebeu que o A caiu e passou a enviar os avisos." | publicidade continua no reserva |
+| 11 | *(Opcional)* Abrir o middleware A de novo. Mostrar `N mensagens conferidas com IP-DO-B`. | "Ao voltar, o A busca no B o que perdeu. Os clientes ficam no B, que está funcionando; só voltam ao A se o B cair." | recuperação do principal |
+
+**Antes do passo 6, a Publicidade precisa estar ativada também no B** (painel do B), senão o passo 10 não acontece.
+
+### 9.3 Conferência: exigências do enunciado → momento do vídeo
+
+| Exigência (enunciado, pág. 6) | Onde aparece |
+|---|---|
+| 2 clientes web, 2 desktop e 2 da segunda linguagem ao mesmo tempo | 9.2, passo 1 |
+| Comunicação entre eles | passos 2 e 8 |
+| Banco remoto | Parte 3 e passo 5 |
+| JSON | Parte 4 e passo 2 |
+| Criptografia | Parte 8 e passo 4 |
+| Propagandas sincronizadas | Parte 7 e passos 3 e 10 |
+| Dois middlewares e dois bancos | passos 4 e 5 |
+| Desligar o principal e comprovar a continuidade no reserva | passos 6 a 10 |
+| Programas rodando sem IDE | mostrar os `.bat` abertos e o NetBeans fechado (Parte 1) |
+| Vários computadores, com IPs | Parte 1 e passo 1 |
 
 ## Parte 10 — Encerramento
 
-Resumo do que foi feito, do que ficou de fora (se for o caso; o enunciado dá nota proporcional) e agradecimento.
+**Falar (cerca de 30 s):**
+- Resumo: o chat da aula ganhou banco MySQL na rede, protocolo JSON, criptografia TLS, um cliente em Python, publicidade por multicast e um middleware reserva com replicação e failover. Os seis itens foram implementados e mostrados funcionando juntos.
+- Onde está o material: código-fonte, scripts dos bancos, certificados e o guia de implantação (`README.md`) no repositório entregue.
+- Agradecimento e o nome de cada integrante de novo.
