@@ -5,12 +5,15 @@ import pacote.Threads.DesktopEnvioThreads;
 import pacote.Threads.WebRecepcaoThreads;
 import pacote.Threads.WebEnvioThreads;
 import pacote.Threads.LogRecepcaoThreads;
-import java.io.BufferedReader;
-import java.io.FileReader;
 import java.util.ArrayList;
+import java.util.UUID;
 import java.io.File;
 import java.io.FileWriter;
 import java.net.InetAddress;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 
@@ -21,8 +24,13 @@ public class Util {
    private static int portaRecepcaoWeb = 6664;
    private static int portaRecepcaoLog = 6665;
    
-   private static String pathDesktopTxt = "src/main/java/pacote/txt/RepositorioDesktop.txt";
    private static String pathLogs = "logs/";
+
+   // Item 1: banco de dados no lugar do RepositorioDesktop.txt.
+   // O servidor do banco é trocado pelo argumento do java -jar, para rodar em rede
+   public static String servidorBanco = "localhost";
+   private static String usuarioBanco = "chat";
+   private static String senhaBanco = "chat123";
    
    public static DesktopRecepcaoThreads threadDesktopRecepcaoThreads;   
    public static DesktopEnvioThreads threadDesktopEnvioThreads;
@@ -58,10 +66,6 @@ public class Util {
        return this.pathLogs;
    }
    
-   public String getPathDesktopTxt(){
-       return this.pathDesktopTxt;
-   }
-   
    // Item 5: erro do Middleware sem cliente envolvido (inicialização, porta ocupada, desligamento).
    // Repassa para o método sem cliente, que grava INTERNO/NÃO APLICÁVEL na identificação
    public static void registrarErro(String servico, String classeMetodo, Exception erro){
@@ -69,17 +73,42 @@ public class Util {
    }
     
    
+   // Item 1: conecta ao banco do bate-papo, como no exemplo-db da aula
+   public static Connection conectarBanco() throws Exception {
+       return DriverManager.getConnection("jdbc:mysql://" + servidorBanco + ":3306/chat_sd", usuarioBanco, senhaBanco);
+   }
+
+   // Item 1: ao iniciar, traz a conversa do banco para a RAM (antes vinha do txt)
    public static void carregarMensagensDesktop() throws Exception {
-       FileReader fReader = new FileReader(pathDesktopTxt);
-       BufferedReader buffer = new BufferedReader(fReader);
+       Connection conexao = conectarBanco();
+       PreparedStatement pstm = conexao.prepareStatement("select conteudo from mensagens order by data_hora");
+       ResultSet rs = pstm.executeQuery();
        synchronized(mensagensDesktop){
            mensagensDesktop.clear();
-           while(buffer.ready()){
-               mensagensDesktop.add(buffer.readLine());
+           while(rs.next()){
+               mensagensDesktop.add(rs.getString("conteudo"));
            }
        }
-       buffer.close();
-       fReader.close();
+       rs.close();
+       pstm.close();
+       conexao.close();
+   }
+
+   // Item 1: grava a mensagem nova no banco e depois na RAM (antes gravava no txt).
+   // Se o banco falhar, a exceção sobe e o cliente recebe ERRO, como acontecia com o txt.
+   // O synchronized mantém a mesma ordem no banco e na RAM.
+   public static void gravarMensagem(String origem, String mensagem) throws Exception {
+       synchronized(mensagensDesktop){
+           Connection conexao = conectarBanco();
+           PreparedStatement pstm = conexao.prepareStatement("insert into mensagens(id, origem, conteudo) values (?, ?, ?)");
+           pstm.setString(1, UUID.randomUUID().toString());
+           pstm.setString(2, origem);
+           pstm.setString(3, mensagem);
+           pstm.executeUpdate();
+           pstm.close();
+           conexao.close();
+           mensagensDesktop.add(mensagem);
+       }
    }
    
    public static String lerMensagensDesktop(){

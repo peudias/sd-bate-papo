@@ -11,6 +11,14 @@
         <exec.mainClass>pacote.Run</exec.mainClass>
     </properties>
     <name>Chat_Middeware_Service</name>
+    <!-- Item 1: driver JDBC do MySQL, o mesmo usado no exemplo-db da aula -->
+    <dependencies>
+        <dependency>
+            <groupId>mysql</groupId>
+            <artifactId>mysql-connector-java</artifactId>
+            <version>8.0.33</version>
+        </dependency>
+    </dependencies>
     <build>
         <resources>
             <resource>
@@ -29,9 +37,28 @@
                     <archive>
                         <manifest>
                             <mainClass>pacote.Run</mainClass>
+                            <!-- Item 1: o JAR procura o driver do MySQL na pasta lib, ao lado dele -->
+                            <addClasspath>true</addClasspath>
+                            <classpathPrefix>lib/</classpathPrefix>
                         </manifest>
                     </archive>
                 </configuration>
+            </plugin>
+            <!-- Item 1: copia o driver do MySQL para target/lib, para o java -jar funcionar sem o NetBeans -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>copy-dependencies</goal>
+                        </goals>
+                        <configuration>
+                            <outputDirectory>${project.build.directory}/lib</outputDirectory>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
         </plugins>
     </build>

@@ -2,7 +2,6 @@ package pacote.Threads;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
-import java.io.FileWriter;
 import java.net.InetSocketAddress;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -35,15 +34,9 @@ public class WebRecepcaoThreads implements Runnable {
                         return;
                     }
                     String mensagem = new String(conexao.getRequestBody().readAllBytes(), "UTF-8");
-                    String arquivo = utils.getPathDesktopTxt();
                     try{
-                        synchronized(Util.mensagensDesktop){
-                            try(FileWriter fwriter = new FileWriter(arquivo, true)){
-                                fwriter.write(mensagem);
-                                fwriter.write(System.lineSeparator());
-                            }
-                            Util.mensagensDesktop.add(mensagem);
-                        }
+                        // Item 1: grava no banco de dados (antes era no RepositorioDesktop.txt)
+                        Util.gravarMensagem("web", mensagem);
                     } catch(Exception error){
                         responderCliente(conexao, 500);
                         throw error;

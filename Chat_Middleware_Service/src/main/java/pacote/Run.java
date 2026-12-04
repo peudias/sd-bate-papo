@@ -6,6 +6,10 @@ public class Run {
     static MenuService menuServidor;
     
     public static void main(String[] args){
+        // Item 1: IP do servidor do banco, passado no java -jar (sem argumento, usa localhost)
+        if(args.length > 0){
+            Util.servidorBanco = args[0];
+        }
         try{
             Util.carregarMensagensDesktop();
         } catch(Exception error){

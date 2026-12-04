@@ -1,6 +1,5 @@
 package pacote.Threads;
 
-import java.io.FileWriter;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.net.ServerSocket;
@@ -34,15 +33,9 @@ public class DesktopRecepcaoThreads implements Runnable {
                     try(conexao){
                         ObjectInputStream reader = new ObjectInputStream(conexao.getInputStream());
                         String mensagem = reader.readUTF();
-                        String arquivo = utils.getPathDesktopTxt();
                         try {
-                            synchronized(Util.mensagensDesktop){
-                                try(FileWriter fwriter = new FileWriter(arquivo, true)){
-                                    fwriter.write(mensagem);
-                                    fwriter.write(System.lineSeparator());
-                                }
-                                Util.mensagensDesktop.add(mensagem);
-                            }
+                            // Item 1: grava no banco de dados (antes era no RepositorioDesktop.txt)
+                            Util.gravarMensagem("desktop", mensagem);
                         } catch(Exception error){
                             responderCliente(conexao, "ERRO");
                             throw error;
