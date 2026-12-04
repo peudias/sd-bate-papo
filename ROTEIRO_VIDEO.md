@@ -33,10 +33,12 @@ Preencher na hora, com o `ipconfig` de cada máquina:
 
 | Computador | Responsável | IP | O que roda nele |
 |---|---|---|---|
-| PC 1 | | | Banco A (MySQL) + Middleware A |
-| PC 2 | | | Banco B (MySQL) + Middleware B |
-| PC 3 | | | GlassFish (cliente web + imagens) + clientes |
+| PC 1 | | | Banco A (MySQL) + Middleware A + GlassFish (cliente web + imagens) + clientes |
+| PC 2 | | | Banco B (MySQL) + Middleware B + clientes |
+| PC 3 | | | Clientes |
 | PC 4 / celular | | | Clientes |
+
+O GlassFish fica **no PC do middleware A**: os clientes desktop e Python buscam as imagens em `http://IP-DO-A:8080/`, e o cliente web fala com o A por `127.0.0.1`. Para mostrar o failover, **fechar a janela do middleware A**, e não desligar o PC 1.
 
 - Todos na mesma rede (Wi-Fi da faculdade ou **hotspot do celular**, que o enunciado permite).
 - Testar o `ping` entre os computadores antes de gravar.
@@ -46,9 +48,8 @@ Preencher na hora, com o `ipconfig` de cada máquina:
 - [ ] MySQL configurado em cada PC de banco (`banco/configurar_mysql_windows.ps1`, como Administrador).
 - [ ] Tabela `mensagens` **vazia** antes de gravar, para a demonstração começar limpa.
 - [ ] Certificados gerados **com os IPs dos PCs do middleware A e do B**: `certificados\gerar_certificados.bat IP-DO-A IP-DO-B`. Depois, copiar a pasta `certificados` para **todos** os PCs (o `middleware.p12`, que tem a chave privada, só precisa ir para os PCs dos middlewares).
-- [ ] JARs gerados (*Clean and Build* em cada projeto) e testados pelos `.bat`, **com o NetBeans fechado**.
+- [ ] JARs e WAR gerados (*Clean and Build* em cada projeto) e testados pelos `.bat`, **com o NetBeans fechado**. O GlassFish sobe e publica o web pelo `Chat_Client_Web\iniciar-glassfish.bat` (passo a passo completo no `README.md`).
 - [ ] Firewall liberado com `liberar_firewall_rede.ps1` (como Administrador) em **todos** os PCs: middleware 6661–6677, GlassFish 8080 e multicast UDP 6690. O MySQL 3306 é liberado pelo `configurar_mysql_windows.ps1`.
-- [ ] Pasta `publicidade/` copiada para `glassfish/domains/domain1/docroot/publicidade` no PC do GlassFish (ao lado da `figurinhas`).
 - [ ] IPs trocados nos `.bat` (`iniciar-middleware-A.bat`, `iniciar-middleware-B.bat`, `iniciar-desktop.bat`) e no `WEB-INF/servidores.jspf` do cliente web (depois, *Clean and Build* e redeploy no GlassFish).
 - [ ] Câmera ligada e com o rosto aparecendo para cada integrante que for falar.
 - [ ] Um terminal aberto com o comando de consulta ao banco já digitado.
