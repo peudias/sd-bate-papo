@@ -275,11 +275,17 @@ public class frmLogin extends javax.swing.JFrame {
         //</editor-fold>
 
         /* Create and display the form */
-        // Item 6: permite apontar para o servidor na rede, por exemplo: java -jar Chat_Client_Desktop-1.0-SNAPSHOT.jar 192.168.0.10
+        // Item 7: recebe os dois middlewares no formato ip:portaBase, por exemplo:
+        //   java -jar Chat_Client_Desktop-1.0-SNAPSHOT.jar 192.168.2.140:6661 192.168.2.50:6661
+        // As figurinhas (GlassFish) e o coletor de logs continuam no computador do middleware A.
         if (args.length > 0) {
-            Util.servidor = args[0];
-            Util.urlFigurinhas = Util.urlFigurinhas.replace("localhost", args[0]);
-            Util.urlLogs = Util.urlLogs.replace("localhost", args[0]);
+            Util.servidores[0] = args[0];
+            String ipA = args[0].split(":")[0];
+            Util.urlFigurinhas = Util.urlFigurinhas.replace("localhost", ipA);
+            Util.urlLogs = Util.urlLogs.replace("localhost", ipA);
+        }
+        if (args.length > 1) {
+            Util.servidores[1] = args[1];
         }
         java.awt.EventQueue.invokeLater(() -> new frmLogin().setVisible(true));
     }

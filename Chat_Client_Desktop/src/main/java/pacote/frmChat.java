@@ -37,7 +37,9 @@ public class frmChat extends javax.swing.JFrame {
             while (true) {
                 try {
                     // Socket client = new Socket("200.128.141.103", 6661);
-                    Socket client = new Socket(Util.servidor, 6661);
+                    // Item 7: conecta no middleware em uso (A ou B), com troca automática se ele cair
+                    Socket client = Util.conectar(0);
+                    client.setSoTimeout(3000);
                     ObjectInputStream input = new ObjectInputStream(client.getInputStream());
                     // Item 2: a conversa chega em JSON. readObject em vez de readUTF,
                     // porque o readUTF só aceita até 64 KB e a conversa em JSON passa disso
@@ -45,6 +47,9 @@ public class frmChat extends javax.swing.JFrame {
                     input.close();
                     client.close();
                     erroEnviado = false;
+                    // Item 7: mostra no título qual middleware está atendendo
+                    String titulo = "Chat - conectado ao middleware " + Util.NOMES_SERVIDORES[Util.servidorAtual];
+                    javax.swing.SwingUtilities.invokeLater(() -> setTitle(titulo));
                     // Só redesenha quando algo mudou, evitando que a tela pisque
                     if (!msgs.equals(ultimoConteudo)) {
                         ultimoConteudo = msgs;
@@ -227,7 +232,8 @@ public class frmChat extends javax.swing.JFrame {
         this.msg = Util.gson.toJson(mensagem);
 
         try {
-            Socket client = new Socket(Util.servidor, 6662);
+            // Item 7: envia para o middleware em uso (A ou B), com troca automática se ele cair
+            Socket client = Util.conectar(1);
             client.setSoTimeout(3000);
 
             ObjectOutputStream output = new ObjectOutputStream(client.getOutputStream());

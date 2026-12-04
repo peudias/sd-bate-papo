@@ -6,7 +6,7 @@ Roteiro do vídeo do Trabalho 1. Cada item é preenchido quando fica pronto no c
 |---|---|
 | 1. Banco de dados remoto | ✅ pronto |
 | 2. JSON | ✅ pronto |
-| 7. Middleware reserva e failover | ⏳ a preencher |
+| 7. Middleware reserva e failover | ✅ pronto |
 | 4. Cliente em outra linguagem | ⏳ a preencher |
 | 5. Publicidade multicast | ⏳ a preencher |
 | 3. Criptografia | ⏳ a preencher |
@@ -46,7 +46,8 @@ Preencher na hora, com o `ipconfig` de cada máquina:
 - [ ] MySQL configurado em cada PC de banco (`banco/configurar_mysql_windows.ps1`, como Administrador).
 - [ ] Tabela `mensagens` **vazia** antes de gravar, para a demonstração começar limpa.
 - [ ] JARs gerados (*Clean and Build* em cada projeto) e testados pelos `.bat`, **com o NetBeans fechado**.
-- [ ] Firewall liberado (MySQL 3306, middleware 6661–6665, GlassFish 8080).
+- [ ] Firewall liberado (MySQL 3306, middleware 6661–6666, GlassFish 8080) nos PCs do A e do B.
+- [ ] IPs trocados nos `.bat` (`iniciar-middleware-A.bat`, `iniciar-middleware-B.bat`, `iniciar-desktop.bat`) e no `WEB-INF/servidores.jspf` do cliente web (depois, *Clean and Build* e redeploy no GlassFish).
 - [ ] Câmera ligada e com o rosto aparecendo para cada integrante que for falar.
 - [ ] Um terminal aberto com o comando de consulta ao banco já digitado.
 
@@ -61,7 +62,7 @@ Preencher na hora, com o `ipconfig` de cada máquina:
 | 2 | Arquitetura do chat (o que já existia da aula) | | 2 min |
 | 3 | **Item 1: banco de dados remoto** | | 4 min |
 | 4 | Item 2: JSON | | — |
-| 5 | Item 7: middleware reserva e failover | | — |
+| 5 | Item 7: middleware reserva e failover | | 5 min |
 | 6 | Item 4: cliente em outra linguagem | | — |
 | 7 | Item 5: publicidade multicast | | — |
 | 8 | Item 3: criptografia | | — |
@@ -150,8 +151,8 @@ Abrir no NetBeans, nesta ordem. As linhas podem mudar com os próximos itens; pr
    - `carregarMensagensDesktop()`: ao iniciar, faz `SELECT ... order by data_hora` e coloca a conversa na RAM. **Antes lia o txt.**
    - `gravarMensagem()`: faz o `INSERT` e **só depois** adiciona na RAM. Se o banco falhar, o cliente recebe erro e a mensagem não aparece para ninguém, ou seja, nada é exibido sem estar salvo. O `synchronized` garante que o banco e a RAM fiquem na mesma ordem quando várias mensagens chegam ao mesmo tempo. O `insert ignore` não grava de novo uma mensagem cujo `id` já existe.
 3. **`DesktopRecepcaoThreads.java` e `WebRecepcaoThreads.java`**: onde antes havia o `FileWriter` gravando no txt, agora há a chamada `Util.receberMensagem(json, "desktop")` (ou `"web"`), que grava no banco.
-4. **`Run.java`**: o IP do banco pode ser passado ao iniciar (`java -jar ... 192.168.0.20`). Sem argumento, usa `localhost`.
-5. **`iniciar-middleware.bat`**: repassa esse IP.
+4. **`Run.java`**: o IP do banco é passado ao iniciar, pelo `java -jar`. Sem argumento, usa `localhost`.
+5. **`iniciar-middleware-A.bat`**: a linha `set BANCO_IP=...` define esse IP (o item 7 acrescentou os outros parâmetros).
 
 **Frase para fechar o código:** os clientes continuam pedindo a conversa ao middleware, que responde da RAM. O banco é lido uma vez, ao iniciar, e gravado a cada mensagem nova.
 
@@ -163,7 +164,7 @@ Abrir no NetBeans, nesta ordem. As linhas podem mudar com os próximos itens; pr
    ```
 2. **Middleware apontando para o banco em outro computador** (mostra a conexão remota). No PC do middleware, com o NetBeans fechado:
    ```
-   iniciar-middleware.bat <IP do PC do banco>
+   iniciar-middleware-A.bat   (com set BANCO_IP=<IP do PC do banco>)
    ```
    Ativar os serviços Desktop e Web no painel.
 3. Trocar algumas mensagens entre um **cliente desktop** e um **cliente web**.
@@ -244,12 +245,50 @@ Procure pelos comentários `// Item 2`.
 4. Mostrar que o desktop e o web exibem a mesma conversa, cada um com o seu visual, a partir do mesmo JSON.
 5. Opcional: digitar `<h1>oi</h1>` no chat e mostrar que aparece como texto, sem virar título.
 
-## Parte 5 — Item 7: middleware reserva e failover ⏳
+## Parte 5 — Item 7: middleware reserva e failover ✅
 
-*A preencher.* O enunciado pede para mostrar:
-- as mensagens sendo gravadas **nos dois bancos** (A e B) a cada mensagem;
-- o middleware A sendo **desligado durante a gravação**;
-- os clientes **reconectando sozinhos** no B e o chat continuando.
+### 5.1 Ensinar a tecnologia (antes do código)
+
+**Falar:**
+- **Problema:** com um middleware só, se ele cair, o chat inteiro para. Ele é um **ponto único de falha**.
+- **Redundância:** ter um segundo servidor pronto para assumir. Aqui, o **middleware A (principal)** e o **middleware B (reserva)**, cada um com o **seu próprio banco** (Banco A = `chat_sd`, Banco B = `chat_sd_b`).
+- **Replicação contínua:** toda mensagem que o A recebe é repassada **na hora** ao B, que grava no Banco B. Não é um backup de tempos em tempos: os dois bancos ficam com a mesma conversa o tempo todo.
+- **Replicação síncrona:** o A só responde `OK` ao cliente **depois** de mandar ao B. Assim, uma mensagem confirmada ao usuário já está nos dois bancos, e continua disponível se o A cair logo em seguida.
+- **Consistência / idempotência:** cada mensagem tem um `id` (UUID). Como o `id` é a chave primária e usamos `insert ignore`, a mesma mensagem pode chegar duas vezes que só é gravada uma vez.
+- **Failover:** a troca automática para o reserva. Cada cliente conhece **os dois endereços**, tenta o A e, se ele não responder (ao abrir ou no meio do uso), passa sozinho para o B, sem o usuário fazer nada.
+- **Sincronização ao ligar:** quando um middleware liga, ele pede ao outro a conversa inteira e grava o que faltar. Serve para o B que liga depois do A e para o A que volta depois de ter caído.
+
+**Mostrar** o desenho do enunciado: clientes → A → Banco A; A → B (replicação a cada mensagem); B → Banco B; linha tracejada dos clientes até o B.
+
+### 5.2 Mostrar o código
+
+Procure pelos comentários `// Item 7`.
+
+1. **Middleware, `Run.java`**: os parâmetros do `java -jar`: nome (A/B), porta base, IP do banco, nome do banco e o endereço do outro middleware.
+2. **`iniciar-middleware-A.bat` e `iniciar-middleware-B.bat`**: o mesmo `.jar` vira A ou B só pelos parâmetros (`set NOME=`, `set PORTA=`, `set BANCO=`, `set PARCEIRO=`).
+3. **Middleware, `Util.java`**
+   - `definirPortas()`: todas as portas são contadas a partir da porta base (A: 6661–6666, B: 6671–6676 no teste em um PC só).
+   - `receberMensagem()`: depois de gravar, chama `replicarMensagem()` **antes** de responder OK.
+   - `replicarMensagem()`: manda o JSON da mensagem por HTTP POST para `http://parceiro:6666/replicacao`. Se o parceiro estiver fora, registra no log e o chat continua.
+   - `receberReplica()`: grava a mensagem que veio do outro middleware **sem repassar de novo** (senão A e B ficariam mandando a mesma mensagem um para o outro).
+   - `sincronizarComParceiro()`: ao ligar, faz GET em `/replicacao` no parceiro e grava o que faltar.
+4. **Middleware, `Threads/ReplicacaoThreads.java`**: o serviço da porta **6666**, no mesmo molde do `WebRecepcaoThreads`. POST recebe uma mensagem; GET entrega a conversa. Liga sozinho, sem botão, para o parceiro sempre conseguir replicar.
+5. **Desktop, `Util.conectar()`**: a lista `servidores` com os dois endereços. Tenta o servidor em uso com timeout de 2 s; se falhar, tenta o outro e passa a usá-lo. O `frmChat` usa esse método para buscar a conversa e para enviar, e mostra no **título** qual middleware está atendendo.
+6. **Web, `WEB-INF/servidores.jspf`**: a mesma ideia em JSP, com a função `abrirConexao()`, usada pelo `conversa.jsp` e pelo `mensagem.jsp`. A conversa mostra "conectado ao middleware A/B".
+
+### 5.3 Demonstração
+
+1. Mostrar os **dois middlewares** rodando (A num PC, B no outro), cada um com o seu painel: "Painel de Controle - Middleware A" e "... B". Ativar Desktop e Web nos dois.
+2. Abrir os clientes. O título do desktop e a página web mostram **"conectado ao middleware A"**.
+3. Trocar mensagens e mostrar **os dois bancos** com a mesma conversa:
+   ```
+   mysql -u chat -p -e "select remetente, conteudo, data_hora from chat_sd.mensagens order by data_hora"
+   mysql -h <IP do PC do B> -u chat -p -e "select remetente, conteudo, data_hora from chat_sd_b.mensagens order by data_hora"
+   ```
+4. **Derrubar o A:** fechar a janela preta do `iniciar-middleware-A.bat`.
+5. Em poucos segundos os clientes mostram **"conectado ao middleware B"**, sem ninguém clicar em nada. A conversa antiga continua na tela, vinda do Banco B.
+6. Continuar conversando entre desktop, web (e o cliente novo): o B recebe, distribui e grava no Banco B.
+7. Opcional: religar o A e mostrar que ele busca no B as mensagens que perdeu (o `select` no Banco A volta a ter tudo).
 
 ## Parte 6 — Item 4: cliente em outra linguagem ⏳
 

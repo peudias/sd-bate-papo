@@ -13,6 +13,7 @@
 <%@page import="com.mycompany.chat_client_web.Mensagem"%>
 <%@page contentType="text/html" pageEncoding="UTF-8"%>
 <%@include file="/WEB-INF/enviarErro.jspf"%>
+<%@include file="/WEB-INF/servidores.jspf"%>
 <!DOCTYPE html>
 <html>
     <head>
@@ -43,11 +44,8 @@
                 String json = new Gson().toJson(mensagem);
 
                 try{
-                    HttpURLConnection conexao = (HttpURLConnection) URI.create("http://127.0.0.1:6664/mensagens").toURL().openConnection();
-                    conexao.setReadTimeout(3000);
-                    conexao.setRequestMethod("POST");
-                    conexao.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
-                    conexao.setDoOutput(true);
+                    // Item 7: envia para o middleware em uso (A ou B), com troca automática se ele cair
+                    HttpURLConnection conexao = abrirConexao(3, "/mensagens", "POST");
                     conexao.getOutputStream().write(json.getBytes("UTF-8"));
                     int status = conexao.getResponseCode();
                     String statusResposta = "ERRO";

@@ -1,5 +1,5 @@
 -- Item 1: banco de dados remoto no lugar do arquivo-texto.
--- Rodar uma vez no MySQL de cada middleware (Banco A e Banco B):
+-- Rodar uma vez no MySQL do middleware A (o Banco B usa o criar_banco_b.sql):
 --   mysql -u root -p < criar_banco.sql
 
 CREATE DATABASE IF NOT EXISTS chat_sd

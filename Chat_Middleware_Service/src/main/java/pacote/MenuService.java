@@ -43,6 +43,9 @@ public class MenuService {
                 ImageIcon iconServidor = new ImageIcon(MenuService.class.getResource("/pacote/images/iconServidor.png"), "Gerenciador do servidor de Chhat");
                 this.icon = new TrayIcon(iconServidor.getImage());
                 this.icon.setImageAutoSize(true);
+                // Item 7: identifica qual middleware é este (A ou B) no ícone e no painel
+                this.icon.setToolTip("Middleware " + Util.nomeMiddleware);
+                this.painelDeControle.setTitle("Painel de Controle - Middleware " + Util.nomeMiddleware);
                 this.menuPopup = new PopupMenu();
                 this.menuPainelControle = new MenuItem("Abrir painel de controle");
                 this.menuAcoes = new Menu("Ações");

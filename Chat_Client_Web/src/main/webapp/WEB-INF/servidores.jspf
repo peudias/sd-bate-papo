@@ -1,0 +1,41 @@
+<%-- Item 7: endereços dos dois middlewares e troca automática (failover) do cliente Web --%>
+<%!
+    // Formato ip:portaBase. [0] = A (principal), [1] = B (reserva).
+    // Para a gravação com o B em outro computador, troque o segundo endereço pelo IP dele (ex.: "192.168.2.50:6661").
+    private static final String[] SERVIDORES = {"127.0.0.1:6661", "127.0.0.1:6671"};
+    private static final String[] NOMES_SERVIDORES = {"A", "B"};
+    // qual dos dois está sendo usado agora (começa pelo principal)
+    private static volatile int servidorAtual = 0;
+
+    // Abre a conexão HTTP no middleware em uso; se ele não responder, tenta o outro e passa a usar esse.
+    // deslocamento: 2 = buscar a conversa com GET (antes 6663), 3 = enviar mensagem com POST (antes 6664)
+    private java.net.HttpURLConnection abrirConexao(int deslocamento, String caminho, String metodo) throws Exception {
+        Exception ultimoErro = null;
+        for(int tentativa = 0; tentativa < SERVIDORES.length; tentativa++){
+            int indice = (servidorAtual + tentativa) % SERVIDORES.length;
+            String ip = SERVIDORES[indice].split(":")[0];
+            int porta = Integer.parseInt(SERVIDORES[indice].split(":")[1]) + deslocamento;
+            try{
+                java.net.HttpURLConnection conexao = (java.net.HttpURLConnection) java.net.URI.create("http://" + ip + ":" + porta + caminho).toURL().openConnection();
+                conexao.setConnectTimeout(2000);
+                conexao.setReadTimeout(3000);
+                // o método e o corpo precisam ser definidos antes de conectar
+                conexao.setRequestMethod(metodo);
+                if(metodo.equals("POST")){
+                    conexao.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+                    conexao.setDoOutput(true);
+                }
+                conexao.connect(); // testa se o middleware está no ar
+                servidorAtual = indice;
+                return conexao;
+            } catch(Exception error){
+                ultimoErro = error;
+            }
+        }
+        throw ultimoErro;
+    }
+
+    private String nomeServidorAtual(){
+        return NOMES_SERVIDORES[servidorAtual];
+    }
+%>

@@ -5,12 +5,16 @@ import pacote.Threads.DesktopEnvioThreads;
 import pacote.Threads.WebRecepcaoThreads;
 import pacote.Threads.WebEnvioThreads;
 import pacote.Threads.LogRecepcaoThreads;
+import pacote.Threads.ReplicacaoThreads;
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import java.util.ArrayList;
 import java.io.File;
 import java.io.FileWriter;
+import java.net.HttpURLConnection;
 import java.net.InetAddress;
+import java.net.URI;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
@@ -25,15 +29,24 @@ public class Util {
    private static int portaEnvioWeb = 6663;
    private static int portaRecepcaoWeb = 6664;
    private static int portaRecepcaoLog = 6665;
-   
+   private static int portaReplicacao = 6666;
+
    private static String pathLogs = "logs/";
 
    // Item 1: banco de dados no lugar do RepositorioDesktop.txt.
    // O servidor do banco é trocado pelo argumento do java -jar, para rodar em rede
    public static String servidorBanco = "localhost";
+   // Item 7: cada middleware tem o seu banco (A: chat_sd, B: chat_sd_b)
+   public static String nomeBanco = "chat_sd";
    private static String usuarioBanco = "chat";
    private static String senhaBanco = "chat123";
-   
+
+   // Item 7: nome deste middleware (A = principal, B = reserva) e endereço do outro middleware
+   // no formato ip:portaBase (ex.: 192.168.2.140:6671). Sem parceiro, não há replicação.
+   public static String nomeMiddleware = "A";
+   public static String parceiro = null;
+   public static ReplicacaoThreads threadReplicacaoThreads;
+
    public static DesktopRecepcaoThreads threadDesktopRecepcaoThreads;   
    public static DesktopEnvioThreads threadDesktopEnvioThreads;
    public static WebRecepcaoThreads threadWebRecepcaoThreads;   
@@ -69,6 +82,21 @@ public class Util {
        return this.portaRecepcaoLog;
    }
 
+   public int getPortaReplicacao(){
+       return this.portaReplicacao;
+   }
+
+   // Item 7: todas as portas são contadas a partir da porta base, na mesma ordem de antes.
+   // A usa 6661..6666 e B usa 6671..6676; assim os dois podem rodar até no mesmo computador.
+   public static void definirPortas(int portaBase){
+       portaEnvioDesktop = portaBase;
+       portaRecepcaoDesktop = portaBase + 1;
+       portaEnvioWeb = portaBase + 2;
+       portaRecepcaoWeb = portaBase + 3;
+       portaRecepcaoLog = portaBase + 4;
+       portaReplicacao = portaBase + 5;
+   }
+
    public String getPathLogs(){
        return this.pathLogs;
    }
@@ -82,7 +110,7 @@ public class Util {
    
    // Item 1: conecta ao banco do bate-papo, como no exemplo-db da aula
    public static Connection conectarBanco() throws Exception {
-       return DriverManager.getConnection("jdbc:mysql://" + servidorBanco + ":3306/chat_sd", usuarioBanco, senhaBanco);
+       return DriverManager.getConnection("jdbc:mysql://" + servidorBanco + ":3306/" + nomeBanco, usuarioBanco, senhaBanco);
    }
 
    // Item 1: ao iniciar, traz a conversa do banco para a RAM (antes vinha do txt)
@@ -133,7 +161,75 @@ public class Util {
        mensagem.setOrigem(origem);
        mensagem.setDataHora(LocalDateTime.now().format(formatoDataHora));
        gravarMensagem(mensagem);
+       // Item 7: repassa ao middleware reserva ANTES de responder OK ao cliente;
+       // assim, a mensagem confirmada ao usuário já está nos dois bancos
+       replicarMensagem(mensagem);
        return gerarResposta("OK", mensagem.getId());
+   }
+
+   // Item 7: mensagem que chegou do outro middleware (replicação).
+   // Já vem completa (id, origem, data/hora), então só é gravada.
+   // Não é repassada de novo, senão A e B ficariam mandando a mesma mensagem um para o outro.
+   public static String receberReplica(String json) throws Exception {
+       Mensagem mensagem = gson.fromJson(json, Mensagem.class);
+       if(mensagem == null || mensagem.getId() == null || mensagem.getDataHora() == null){
+           throw new IllegalArgumentException("JSON de réplica inválido: " + json);
+       }
+       gravarMensagem(mensagem);
+       return gerarResposta("OK", mensagem.getId());
+   }
+
+   // Item 7: endereço do serviço de replicação do parceiro (porta base + 5)
+   private static String urlReplicacaoParceiro(){
+       String ip = parceiro.split(":")[0];
+       int portaBase = Integer.parseInt(parceiro.split(":")[1]);
+       return "http://" + ip + ":" + (portaBase + 5) + "/replicacao";
+   }
+
+   // Item 7: replicação contínua. Envia a mensagem em JSON ao outro middleware, que grava no banco dele.
+   // Se o parceiro estiver fora do ar, o chat continua: só registra o erro no log.
+   // O id da mensagem e o "insert ignore" impedem duplicação se ela chegar mais de uma vez.
+   public static void replicarMensagem(Mensagem mensagem){
+       if(parceiro == null) return;
+       try{
+           HttpURLConnection conexao = (HttpURLConnection) URI.create(urlReplicacaoParceiro()).toURL().openConnection();
+           conexao.setConnectTimeout(1000);
+           conexao.setReadTimeout(3000);
+           conexao.setRequestMethod("POST");
+           conexao.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+           conexao.setDoOutput(true);
+           conexao.getOutputStream().write(gson.toJson(mensagem).getBytes("UTF-8"));
+           int status = conexao.getResponseCode();
+           conexao.disconnect();
+           if(status != 200){
+               throw new Exception("parceiro respondeu HTTP " + status);
+           }
+       } catch(Exception error){
+           System.out.println("Util::replicarMensagem: parceiro " + parceiro + " indisponível: " + error.getMessage());
+           registrarErro("replicacao", "Util:replicarMensagem", error);
+       }
+   }
+
+   // Item 7: sincronização ao ligar. Busca a conversa inteira do parceiro e grava o que faltar.
+   // Serve para o B que liga depois do A e para o A que volta depois de ter caído.
+   // Se o parceiro estiver desligado, segue só com o próprio banco.
+   public static void sincronizarComParceiro(){
+       if(parceiro == null) return;
+       try{
+           HttpURLConnection conexao = (HttpURLConnection) URI.create(urlReplicacaoParceiro()).toURL().openConnection();
+           conexao.setConnectTimeout(1000);
+           conexao.setReadTimeout(5000);
+           String json = new String(conexao.getInputStream().readAllBytes(), "UTF-8");
+           conexao.disconnect();
+           JsonObject conversa = JsonParser.parseString(json).getAsJsonObject();
+           Mensagem[] mensagens = gson.fromJson(conversa.get("mensagens"), Mensagem[].class);
+           for(Mensagem m : mensagens){
+               gravarMensagem(m);
+           }
+           System.out.println("Util::sincronizarComParceiro: " + mensagens.length + " mensagens conferidas com " + parceiro);
+       } catch(Exception error){
+           System.out.println("Util::sincronizarComParceiro: parceiro " + parceiro + " indisponível: " + error.getMessage());
+       }
    }
 
    // Item 1: grava a mensagem nova no banco e depois na RAM (antes gravava no txt).

@@ -12,6 +12,7 @@
 <%@page import="com.mycompany.chat_client_web.Mensagem"%>
 <%@page contentType="text/html" pageEncoding="UTF-8"%>
 <%@include file="/WEB-INF/enviarErro.jspf"%>
+<%@include file="/WEB-INF/servidores.jspf"%>
 <%!
     // Item 2: o conteúdo agora é texto puro; trocar < > & ' " impede que alguém
     // digite HTML no chat e altere a tela dos outros
@@ -31,8 +32,8 @@
     <body>
         <%
             try{
-                HttpURLConnection conexao = (HttpURLConnection) URI.create("http://127.0.0.1:6663/mensagens").toURL().openConnection();
-                conexao.setReadTimeout(3000);
+                // Item 7: busca no middleware em uso (A ou B), com troca automática se ele cair
+                HttpURLConnection conexao = abrirConexao(2, "/mensagens", "GET");
                 String json = new String(conexao.getInputStream().readAllBytes(), "UTF-8");
                 conexao.disconnect();
 
@@ -40,6 +41,8 @@
                 // Desserialização: texto JSON -> objetos Mensagem; depois monta o HTML de cada uma.
                 JsonObject conversa = JsonParser.parseString(json).getAsJsonObject();
                 Mensagem[] mensagens = new Gson().fromJson(conversa.get("mensagens"), Mensagem[].class);
+                // Item 7: mostra qual middleware está atendendo
+                out.print("<p style='color:gray; font-size:small'>conectado ao middleware " + nomeServidorAtual() + "</p>");
                 for(Mensagem m : mensagens){
                     String texto = m.getConteudo();
                     out.print("<img src=\"/figurinhas/" + escaparHtml(m.getAvatar()) + "\" width=\"30\" height=\"30\">");
