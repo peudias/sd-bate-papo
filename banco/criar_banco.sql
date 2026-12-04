@@ -8,16 +8,29 @@ CREATE DATABASE IF NOT EXISTS chat_sd
 USE chat_sd;
 
 -- Uma linha por mensagem do bate-papo.
---   id        identificador único da mensagem; como é a chave primária,
---             a mesma mensagem nunca é gravada duas vezes (usado na replicação para o Banco B)
---   origem    cliente que enviou: desktop, web (e depois terceiro)
---   conteudo  a mensagem como os clientes exibem
---   data_hora quando o middleware recebeu; define a ordem da conversa
+-- Item 2: cada campo do JSON da mensagem virou uma coluna (antes era um HTML pronto).
+--   id           identificador único (UUID) criado pelo cliente; como é a chave primária,
+--                a mesma mensagem nunca é gravada duas vezes (usado na replicação para o Banco B)
+--   remetente    nickname de quem enviou
+--   destinatario TODOS (sala única)
+--   conteudo     só o texto digitado, sem formatação
+--   modo         fala, grita, sussurra, xinga (desktop) ou diz (web)
+--   cor          cor do nickname escolhida no login
+--   avatar       arquivo do avatar, na pasta /figurinhas do servidor web
+--   figurinha    arquivo da figurinha/GIF enviada junto, ou NULL
+--   origem       cliente que enviou: desktop, web (e depois terceiro)
+--   data_hora    quando o middleware recebeu; define a ordem da conversa
 CREATE TABLE IF NOT EXISTS mensagens (
-    id        VARCHAR(36) NOT NULL,
-    origem    VARCHAR(20) NOT NULL,
-    conteudo  TEXT        NOT NULL,
-    data_hora DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    id           VARCHAR(36)  NOT NULL,
+    remetente    VARCHAR(50)  NOT NULL,
+    destinatario VARCHAR(50)  NOT NULL DEFAULT 'TODOS',
+    conteudo     TEXT         NOT NULL,
+    modo         VARCHAR(20)  NOT NULL,
+    cor          VARCHAR(20)  NULL,
+    avatar       VARCHAR(100) NULL,
+    figurinha    VARCHAR(100) NULL,
+    origem       VARCHAR(20)  NOT NULL,
+    data_hora    DATETIME(3)  NOT NULL,
     PRIMARY KEY (id)
 );
 

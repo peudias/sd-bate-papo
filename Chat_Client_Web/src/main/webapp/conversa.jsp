@@ -6,8 +6,21 @@
 
 <%@page import="java.net.HttpURLConnection"%>
 <%@page import="java.net.URI"%>
+<%@page import="com.google.gson.Gson"%>
+<%@page import="com.google.gson.JsonObject"%>
+<%@page import="com.google.gson.JsonParser"%>
+<%@page import="com.mycompany.chat_client_web.Mensagem"%>
 <%@page contentType="text/html" pageEncoding="UTF-8"%>
 <%@include file="/WEB-INF/enviarErro.jspf"%>
+<%!
+    // Item 2: o conteúdo agora é texto puro; trocar < > & ' " impede que alguém
+    // digite HTML no chat e altere a tela dos outros
+    private String escaparHtml(String texto){
+        if(texto == null) return "";
+        return texto.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                    .replace("'", "&#39;").replace("\"", "&quot;");
+    }
+%>
 <!DOCTYPE html>
 <html>
     <head>
@@ -20,9 +33,33 @@
             try{
                 HttpURLConnection conexao = (HttpURLConnection) URI.create("http://127.0.0.1:6663/mensagens").toURL().openConnection();
                 conexao.setReadTimeout(3000);
-                String conversa = new String(conexao.getInputStream().readAllBytes(), "UTF-8");
+                String json = new String(conexao.getInputStream().readAllBytes(), "UTF-8");
                 conexao.disconnect();
-                out.print(conversa);
+
+                // Item 2: a conversa chega em JSON {"tipo":"CONVERSA","mensagens":[...]}.
+                // Desserialização: texto JSON -> objetos Mensagem; depois monta o HTML de cada uma.
+                JsonObject conversa = JsonParser.parseString(json).getAsJsonObject();
+                Mensagem[] mensagens = new Gson().fromJson(conversa.get("mensagens"), Mensagem[].class);
+                for(Mensagem m : mensagens){
+                    String texto = m.getConteudo();
+                    out.print("<img src=\"/figurinhas/" + escaparHtml(m.getAvatar()) + "\" width=\"30\" height=\"30\">");
+                    out.print("<font size=\"+1\" color=\"" + escaparHtml(m.getCor()) + "\"><b>" + escaparHtml(m.getRemetente()) + "</b></font>");
+                    if(m.getModo().equals("grita")){
+                        out.print(" <b>grita:</b> <font size=\"+2\">" + escaparHtml(texto.toUpperCase()) + "</font>");
+                    } else if(m.getModo().equals("sussurra")){
+                        out.print(" <font size=\"-1\"><i>sussurra:</i> " + escaparHtml(texto.toLowerCase()) + "</font>");
+                    } else if(m.getModo().equals("xinga")){
+                        out.print(" <font color=\"red\"><b><u>xinga: " + escaparHtml(texto.toUpperCase()) + "</u></b></font>");
+                    } else if(m.getModo().equals("fala")){
+                        out.print(" fala: " + escaparHtml(texto));
+                    } else {
+                        out.print(" diz: " + escaparHtml(texto));
+                    }
+                    if(m.getFigurinha() != null){
+                        out.print("<img src=\"/figurinhas/" + escaparHtml(m.getFigurinha()) + "\" width=\"30\" height=\"30\">");
+                    }
+                    out.print("<br>");
+                }
                 session.removeAttribute("erroConversa");
             } catch(Exception error){
                 out.print("<h2 style='color:red'>Servidor em manutenção... aguarde.</h2>");

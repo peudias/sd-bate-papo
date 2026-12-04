@@ -9,6 +9,8 @@ public class Util {
     public static String servidor = "localhost";
     public static String urlFigurinhas = "http://localhost:8080/figurinhas/";
     public static String urlLogs = "http://localhost:6665/logs/desktop";
+    // Item 2: o Gson faz a conversão objeto <-> JSON
+    public static final com.google.gson.Gson gson = new com.google.gson.Gson();
 
     // Envia a exceção ao coletor em outra thread, para não travar a tela.
     // Uma falha aqui só é mostrada no console: o erro do log não pode derrubar o chat.

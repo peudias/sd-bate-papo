@@ -33,15 +33,17 @@ public class WebRecepcaoThreads implements Runnable {
                         responderCliente(conexao, 405);
                         return;
                     }
-                    String mensagem = new String(conexao.getRequestBody().readAllBytes(), "UTF-8");
+                    String json = new String(conexao.getRequestBody().readAllBytes(), "UTF-8");
+                    String resposta;
                     try{
                         // Item 1: grava no banco de dados (antes era no RepositorioDesktop.txt)
-                        Util.gravarMensagem("web", mensagem);
+                        // Item 2: a mensagem chega em JSON e a resposta volta em JSON
+                        resposta = Util.receberMensagem(json, "web");
                     } catch(Exception error){
-                        responderCliente(conexao, 500);
+                        responderCliente(conexao, 500, Util.gerarResposta("ERRO", null));
                         throw error;
                     }
-                    responderCliente(conexao, 200);
+                    responderCliente(conexao, 200, resposta);
                 } catch(Exception error){
                     if(!this.statusServidor){
                         System.out.println("WebRecepcaoThreads::run: Error " + error.getMessage());
@@ -63,6 +65,19 @@ public class WebRecepcaoThreads implements Runnable {
     private void responderCliente(HttpExchange conexao, int status){
         try{
             conexao.sendResponseHeaders(status, -1);
+        } catch(Exception error){
+            System.out.println("WebRecepcaoThreads::responderCliente: Error " + error.getMessage());
+            Util.registrarErro("web", conexao.getRemoteAddress().getAddress(), "WebRecepcaoThreads:responderCliente", error);
+        }
+    }
+
+    // Item 2: responde com o JSON {"tipo":"RESPOSTA","status":...} no corpo
+    private void responderCliente(HttpExchange conexao, int status, String json){
+        try{
+            byte[] corpo = json.getBytes("UTF-8");
+            conexao.getResponseHeaders().set("Content-Type", "application/json; charset=UTF-8");
+            conexao.sendResponseHeaders(status, corpo.length);
+            conexao.getResponseBody().write(corpo);
         } catch(Exception error){
             System.out.println("WebRecepcaoThreads::responderCliente: Error " + error.getMessage());
             Util.registrarErro("web", conexao.getRemoteAddress().getAddress(), "WebRecepcaoThreads:responderCliente", error);

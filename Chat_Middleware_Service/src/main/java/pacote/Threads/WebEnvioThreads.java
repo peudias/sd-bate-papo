@@ -28,7 +28,9 @@ public class WebEnvioThreads implements Runnable {
             emissor.setExecutor(threads);
             emissor.createContext("/mensagens", conexao -> {
                 try(conexao){
+                    // Item 2: a conversa vai em JSON {"tipo":"CONVERSA","mensagens":[...]}
                     byte[] msgs = Util.lerMensagensDesktop().getBytes("UTF-8");
+                    conexao.getResponseHeaders().set("Content-Type", "application/json; charset=UTF-8");
                     conexao.sendResponseHeaders(200, msgs.length);
                     conexao.getResponseBody().write(msgs);
                 } catch(Exception error){

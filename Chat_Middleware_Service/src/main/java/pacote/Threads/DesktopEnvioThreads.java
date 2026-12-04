@@ -33,7 +33,9 @@ public class DesktopEnvioThreads implements Runnable {
                     try(conexao){
                         String msgs = Util.lerMensagensDesktop();
                         ObjectOutputStream output = new ObjectOutputStream(conexao.getOutputStream());
-                        output.writeUTF(msgs);
+                        // Item 2: a conversa vai em JSON. writeObject em vez de writeUTF,
+                        // porque o writeUTF só aceita até 64 KB e a conversa em JSON passa disso
+                        output.writeObject(msgs);
                         output.close();
                     } catch (Exception error){
                         System.out.println("DesktopEnvioThreads::Run: Error " + error.getMessage());

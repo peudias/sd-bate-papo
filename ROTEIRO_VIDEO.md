@@ -5,7 +5,7 @@ Roteiro do vídeo do Trabalho 1. Cada item é preenchido quando fica pronto no c
 | Item | Situação no roteiro |
 |---|---|
 | 1. Banco de dados remoto | ✅ pronto |
-| 2. JSON | ⏳ a preencher |
+| 2. JSON | ✅ pronto |
 | 7. Middleware reserva e failover | ⏳ a preencher |
 | 4. Cliente em outra linguagem | ⏳ a preencher |
 | 5. Publicidade multicast | ⏳ a preencher |
@@ -121,10 +121,17 @@ Preencher na hora, com o `ipconfig` de cada máquina:
 
 | Coluna | Explicação |
 |---|---|
-| `id` | identificador único (UUID) de cada mensagem. É a **chave primária**: a mesma mensagem nunca é gravada duas vezes. Vai ser essencial na replicação para o Banco B (item 7). |
+| `id` | identificador único (UUID) de cada mensagem, criado pelo cliente. É a **chave primária**: a mesma mensagem nunca é gravada duas vezes. Vai ser essencial na replicação para o Banco B (item 7). |
+| `remetente` | nickname de quem enviou. |
+| `destinatario` | `TODOS` (a sala é única). |
+| `conteudo` | só o texto digitado, sem formatação. |
+| `modo` | `fala`, `grita`, `sussurra`, `xinga` (desktop) ou `diz` (web). |
+| `cor` / `avatar` | escolhidos no login. |
+| `figurinha` | imagem/GIF enviada junto, ou vazio. |
 | `origem` | qual cliente enviou: `desktop` ou `web`. |
-| `conteudo` | o texto da mensagem, como é exibido nos clientes. |
 | `data_hora` | quando o middleware recebeu, com milissegundos. Define a ordem da conversa. |
+
+Cada coluna é um campo do JSON da mensagem (Parte 4). Antes do item 2 havia uma coluna só, com o HTML pronto.
 
 Mostrar também o `CREATE USER 'chat'@'%'`: um usuário só para o middleware, com permissão apenas de `SELECT` e `INSERT`, e o `'%'` libera o acesso de **qualquer computador da rede**.
 
@@ -141,18 +148,18 @@ Abrir no NetBeans, nesta ordem. As linhas podem mudar com os próximos itens; pr
    - `servidorBanco`, `usuarioBanco` e `senhaBanco`: para onde o middleware se conecta.
    - `conectarBanco()`: monta o endereço `jdbc:mysql://...` e abre a conexão (igual ao `exemplo-db` da aula).
    - `carregarMensagensDesktop()`: ao iniciar, faz `SELECT ... order by data_hora` e coloca a conversa na RAM. **Antes lia o txt.**
-   - `gravarMensagem()`: faz o `INSERT` com um UUID novo e **só depois** adiciona na RAM. Se o banco falhar, o cliente recebe erro e a mensagem não aparece para ninguém, ou seja, nada é exibido sem estar salvo. O `synchronized` garante que o banco e a RAM fiquem na mesma ordem quando várias mensagens chegam ao mesmo tempo.
-3. **`DesktopRecepcaoThreads.java` e `WebRecepcaoThreads.java`**: onde antes havia o `FileWriter` gravando no txt, agora há uma linha: `Util.gravarMensagem("desktop", mensagem)` (ou `"web"`).
+   - `gravarMensagem()`: faz o `INSERT` e **só depois** adiciona na RAM. Se o banco falhar, o cliente recebe erro e a mensagem não aparece para ninguém, ou seja, nada é exibido sem estar salvo. O `synchronized` garante que o banco e a RAM fiquem na mesma ordem quando várias mensagens chegam ao mesmo tempo. O `insert ignore` não grava de novo uma mensagem cujo `id` já existe.
+3. **`DesktopRecepcaoThreads.java` e `WebRecepcaoThreads.java`**: onde antes havia o `FileWriter` gravando no txt, agora há a chamada `Util.receberMensagem(json, "desktop")` (ou `"web"`), que grava no banco.
 4. **`Run.java`**: o IP do banco pode ser passado ao iniciar (`java -jar ... 192.168.0.20`). Sem argumento, usa `localhost`.
 5. **`iniciar-middleware.bat`**: repassa esse IP.
 
-**Frase para fechar o código:** os clientes não mudaram nada. Eles continuam pedindo a conversa ao middleware, que responde da RAM. O banco é lido uma vez, ao iniciar, e gravado a cada mensagem nova.
+**Frase para fechar o código:** os clientes continuam pedindo a conversa ao middleware, que responde da RAM. O banco é lido uma vez, ao iniciar, e gravado a cada mensagem nova.
 
 ### 3.4 Demonstração
 
 1. **Tabela vazia.** No terminal:
    ```
-   mysql -u chat -p -e "select origem, data_hora, left(conteudo, 60) from chat_sd.mensagens order by data_hora"
+   mysql -u chat -p -e "select remetente, modo, conteudo, origem, data_hora from chat_sd.mensagens order by data_hora"
    ```
 2. **Middleware apontando para o banco em outro computador** (mostra a conexão remota). No PC do middleware, com o NetBeans fechado:
    ```
@@ -166,11 +173,76 @@ Abrir no NetBeans, nesta ordem. As linhas podem mudar com os próximos itens; pr
 
 ---
 
-## Parte 4 — Item 2: JSON ⏳
+## Parte 4 — Item 2: comunicação em JSON ✅
 
-*A preencher quando o item ficar pronto.* O enunciado pede para mostrar:
-- o formato da mensagem em JSON (tipo de operação, remetente, destinatário, conteúdo, id, metadados);
-- a **serialização** (objeto → texto JSON) e a **desserialização** (texto → objeto) em cada componente.
+### 4.1 Ensinar a tecnologia (antes do código)
+
+**Falar:**
+- **Problema:** antes, cada cliente montava um **HTML pronto** (`<img ...><font color='blue'><b>pedro</b></font> fala: oi<br>`) e o middleware só guardava e repassava esse texto. O middleware não sabia quem tinha mandado nem o que foi dito, e um cliente em outra linguagem (item 4) teria que entender o HTML montado pelo Java.
+- **Protocolo:** a regra combinada de como as mensagens são escritas, para que programas diferentes se entendam.
+- **JSON** (JavaScript Object Notation): um formato de **texto** para representar dados com pares `"campo": valor`, listas `[ ]` e objetos `{ }`. É legível por pessoas e toda linguagem tem biblioteca para ler e escrever, o que garante a **interoperabilidade**.
+- **Serialização:** transformar um objeto da memória (ex.: um `Mensagem` do Java) em texto JSON para mandar pela rede.
+- **Desserialização:** o caminho contrário: texto JSON recebido → objeto.
+- **Separação entre dados e apresentação:** o JSON leva **só os dados**. Cada cliente decide como exibir (o desktop com o seu HTML do Swing, o web com o seu HTML, o cliente novo com a sua tela).
+- Usamos a biblioteca **Gson** (do Google): `gson.toJson(objeto)` serializa e `gson.fromJson(texto, Classe.class)` desserializa.
+
+### 4.2 Mostrar o formato do protocolo
+
+Três tipos de mensagem, identificados pelo campo `tipo`:
+
+**Cliente → middleware**, uma mensagem nova:
+```json
+{"tipo":"MENSAGEM","id":"3f2a9c1e-...","remetente":"pedro","destinatario":"TODOS",
+ "conteudo":"oi pessoal","modo":"fala","cor":"blue","avatar":"AvatarHomem.png",
+ "figurinha":null,"origem":"desktop"}
+```
+- `id`: UUID criado **pelo cliente**. É a mesma identificação no cliente, no middleware e no banco, e impede duplicação.
+- `modo`: `fala`, `grita`, `sussurra`, `xinga` (desktop) ou `diz` (web).
+- `destinatario`: `TODOS` (sala única; o campo já deixa o protocolo pronto para mensagens privadas).
+- O **middleware** completa `origem` (pelo serviço que recebeu) e `dataHora` (pelo relógio dele).
+
+**Middleware → cliente**, a confirmação:
+```json
+{"tipo":"RESPOSTA","status":"OK","id":"3f2a9c1e-..."}
+```
+`status` é `OK` ou `ERRO` (antes era só o texto "OK").
+
+**Middleware → cliente**, a conversa:
+```json
+{"tipo":"CONVERSA","mensagens":[ {...}, {...} ]}
+```
+
+**Dica para o vídeo:** com o middleware rodando, abrir `http://localhost:6663/mensagens` no navegador mostra a conversa em JSON, ao vivo.
+
+### 4.3 Mostrar o código
+
+Procure pelos comentários `// Item 2`.
+
+1. **`Mensagem.java`**: a classe com os campos do JSON. Existe uma cópia igual em cada projeto (middleware, desktop e web), porque são programas separados que só combinam o formato do texto.
+2. **`pom.xml` dos 3 projetos**: a dependência do `gson`.
+3. **Middleware, `Util.java`**
+   - `receberMensagem()`: **desserializa** (`gson.fromJson`), confere os campos obrigatórios, completa `origem` e `dataHora`, grava e devolve o JSON de resposta.
+   - `lerMensagensDesktop()`: **serializa** a lista da RAM no JSON `CONVERSA` (`gson.toJsonTree`).
+   - `gerarResposta()`: monta o JSON `RESPOSTA`.
+   - A RAM agora guarda objetos `Mensagem` (antes eram strings de HTML).
+4. **Middleware, `DesktopRecepcaoThreads` / `WebRecepcaoThreads`**: recebem o texto JSON e respondem com o JSON de resposta. No web, com o cabeçalho `Content-Type: application/json`.
+5. **Desktop, `frmChat.java`**
+   - `gerarAndEnviarMsg()`: monta o objeto `Mensagem` e **serializa** (`gson.toJson`). Os códigos de emoji (`:-)`, `<3`...) viram o próprio caractere do emoji no texto.
+   - `montarHtml()`: **desserializa** a conversa e monta o HTML da tela. Os modos (grita em maiúsculas, xinga em vermelho...) agora são aplicados **na hora de exibir**.
+   - `escaparHtml()`: como o conteúdo agora é texto puro, `<` e `>` são trocados por `&lt;` e `&gt;`. Assim ninguém consegue digitar HTML no chat e alterar a tela dos outros (antes isso era possível).
+6. **Web, `mensagem.jsp`** (serializa e envia) e **`conversa.jsp`** (desserializa e monta o HTML).
+7. **Detalhe técnico, se der tempo:** no socket do desktop, a conversa passou de `writeUTF`/`readUTF` para `writeObject`/`readObject`, porque o `writeUTF` só aceita até 64 KB, e a conversa em JSON passa disso depois de algumas centenas de mensagens.
+
+### 4.4 Demonstração
+
+1. Mandar mensagens do desktop nos 4 modos (fala, grita, sussurra, xinga), com emoji e figurinha, e do web com figurinha.
+2. Abrir `http://<IP do middleware>:6663/mensagens` no navegador: mostrar o JSON da conversa e apontar os campos.
+3. Mostrar a tabela no banco, com cada campo numa coluna:
+   ```
+   mysql -u chat -p -e "select remetente, modo, conteudo, figurinha, origem, data_hora from chat_sd.mensagens order by data_hora"
+   ```
+4. Mostrar que o desktop e o web exibem a mesma conversa, cada um com o seu visual, a partir do mesmo JSON.
+5. Opcional: digitar `<h1>oi</h1>` no chat e mostrar que aparece como texto, sem virar título.
 
 ## Parte 5 — Item 7: middleware reserva e failover ⏳
 

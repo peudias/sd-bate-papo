@@ -32,15 +32,17 @@ public class DesktopRecepcaoThreads implements Runnable {
                 Thread.ofVirtual().start(() -> {
                     try(conexao){
                         ObjectInputStream reader = new ObjectInputStream(conexao.getInputStream());
-                        String mensagem = reader.readUTF();
+                        String json = reader.readUTF();
+                        String resposta;
                         try {
                             // Item 1: grava no banco de dados (antes era no RepositorioDesktop.txt)
-                            Util.gravarMensagem("desktop", mensagem);
+                            // Item 2: a mensagem chega em JSON e a resposta volta em JSON
+                            resposta = Util.receberMensagem(json, "desktop");
                         } catch(Exception error){
-                            responderCliente(conexao, "ERRO");
+                            responderCliente(conexao, Util.gerarResposta("ERRO", null));
                             throw error;
                         }
-                        responderCliente(conexao, "OK");
+                        responderCliente(conexao, resposta);
                         reader.close();
                     } catch(Exception error){
                         if(!this.statusServidor){

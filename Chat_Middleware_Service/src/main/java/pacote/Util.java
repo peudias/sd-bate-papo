@@ -5,8 +5,9 @@ import pacote.Threads.DesktopEnvioThreads;
 import pacote.Threads.WebRecepcaoThreads;
 import pacote.Threads.WebEnvioThreads;
 import pacote.Threads.LogRecepcaoThreads;
+import com.google.gson.Gson;
+import com.google.gson.JsonObject;
 import java.util.ArrayList;
-import java.util.UUID;
 import java.io.File;
 import java.io.FileWriter;
 import java.net.InetAddress;
@@ -14,6 +15,7 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 
@@ -38,7 +40,12 @@ public class Util {
    public static WebEnvioThreads threadWebEnvioThreads;
    public static LogRecepcaoThreads threadLogRecepcaoThreads;
    
-   public static final ArrayList<String> mensagensDesktop = new ArrayList<String>();
+   // Item 2: a RAM guarda objetos Mensagem (antes guardava o HTML de cada mensagem)
+   public static final ArrayList<Mensagem> mensagensDesktop = new ArrayList<Mensagem>();
+
+   // Item 2: o Gson faz a conversão objeto <-> JSON
+   public static final Gson gson = new Gson();
+   private static final DateTimeFormatter formatoDataHora = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS");
    
    public Util(){}
            
@@ -79,14 +86,28 @@ public class Util {
    }
 
    // Item 1: ao iniciar, traz a conversa do banco para a RAM (antes vinha do txt)
+   // Item 2: cada linha da tabela vira um objeto Mensagem
    public static void carregarMensagensDesktop() throws Exception {
        Connection conexao = conectarBanco();
-       PreparedStatement pstm = conexao.prepareStatement("select conteudo from mensagens order by data_hora");
+       PreparedStatement pstm = conexao.prepareStatement(
+           "select id, remetente, destinatario, conteudo, modo, cor, avatar, figurinha, origem, data_hora from mensagens order by data_hora");
        ResultSet rs = pstm.executeQuery();
        synchronized(mensagensDesktop){
            mensagensDesktop.clear();
            while(rs.next()){
-               mensagensDesktop.add(rs.getString("conteudo"));
+               Mensagem mensagem = new Mensagem();
+               mensagem.setTipo("MENSAGEM");
+               mensagem.setId(rs.getString("id"));
+               mensagem.setRemetente(rs.getString("remetente"));
+               mensagem.setDestinatario(rs.getString("destinatario"));
+               mensagem.setConteudo(rs.getString("conteudo"));
+               mensagem.setModo(rs.getString("modo"));
+               mensagem.setCor(rs.getString("cor"));
+               mensagem.setAvatar(rs.getString("avatar"));
+               mensagem.setFigurinha(rs.getString("figurinha"));
+               mensagem.setOrigem(rs.getString("origem"));
+               mensagem.setDataHora(rs.getTimestamp("data_hora").toLocalDateTime().format(formatoDataHora));
+               mensagensDesktop.add(mensagem);
            }
        }
        rs.close();
@@ -94,31 +115,75 @@ public class Util {
        conexao.close();
    }
 
+   // Item 2: processa o JSON de uma mensagem que chegou de um cliente e devolve o JSON da resposta.
+   // 1) desserializa o texto JSON em objeto Mensagem (Gson)
+   // 2) confere os campos obrigatórios
+   // 3) completa o que é responsabilidade do middleware: origem e data/hora
+   // 4) grava no banco e na RAM
+   // Se algo falhar, a exceção sobe e a thread responde ERRO ao cliente.
+   public static String receberMensagem(String json, String origem) throws Exception {
+       Mensagem mensagem = gson.fromJson(json, Mensagem.class);
+       if(mensagem == null || !"MENSAGEM".equals(mensagem.getTipo())
+               || mensagem.getId() == null || mensagem.getRemetente() == null){
+           throw new IllegalArgumentException("JSON de mensagem inválido: " + json);
+       }
+       if(mensagem.getConteudo() == null) mensagem.setConteudo("");
+       if(mensagem.getModo() == null) mensagem.setModo("fala");
+       if(mensagem.getDestinatario() == null) mensagem.setDestinatario("TODOS");
+       mensagem.setOrigem(origem);
+       mensagem.setDataHora(LocalDateTime.now().format(formatoDataHora));
+       gravarMensagem(mensagem);
+       return gerarResposta("OK", mensagem.getId());
+   }
+
    // Item 1: grava a mensagem nova no banco e depois na RAM (antes gravava no txt).
    // Se o banco falhar, a exceção sobe e o cliente recebe ERRO, como acontecia com o txt.
    // O synchronized mantém a mesma ordem no banco e na RAM.
-   public static void gravarMensagem(String origem, String mensagem) throws Exception {
+   // Item 2: o "insert ignore" não grava de novo uma mensagem com id repetido
+   // (ex.: o cliente reenviou); nesse caso ela também não é repetida na RAM.
+   public static void gravarMensagem(Mensagem mensagem) throws Exception {
        synchronized(mensagensDesktop){
            Connection conexao = conectarBanco();
-           PreparedStatement pstm = conexao.prepareStatement("insert into mensagens(id, origem, conteudo) values (?, ?, ?)");
-           pstm.setString(1, UUID.randomUUID().toString());
-           pstm.setString(2, origem);
-           pstm.setString(3, mensagem);
-           pstm.executeUpdate();
+           PreparedStatement pstm = conexao.prepareStatement(
+               "insert ignore into mensagens(id, remetente, destinatario, conteudo, modo, cor, avatar, figurinha, origem, data_hora) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+           pstm.setString(1, mensagem.getId());
+           pstm.setString(2, mensagem.getRemetente());
+           pstm.setString(3, mensagem.getDestinatario());
+           pstm.setString(4, mensagem.getConteudo());
+           pstm.setString(5, mensagem.getModo());
+           pstm.setString(6, mensagem.getCor());
+           pstm.setString(7, mensagem.getAvatar());
+           pstm.setString(8, mensagem.getFigurinha());
+           pstm.setString(9, mensagem.getOrigem());
+           pstm.setTimestamp(10, Timestamp.valueOf(LocalDateTime.parse(mensagem.getDataHora(), formatoDataHora)));
+           int gravadas = pstm.executeUpdate();
            pstm.close();
            conexao.close();
-           mensagensDesktop.add(mensagem);
-       }
-   }
-   
-   public static String lerMensagensDesktop(){
-       StringBuilder msgs = new StringBuilder();
-       synchronized(mensagensDesktop){
-           for(String mensagem : mensagensDesktop){
-               msgs.append(mensagem);
+           if(gravadas == 1){
+               mensagensDesktop.add(mensagem);
            }
        }
-       return msgs.toString();
+   }
+
+   // Item 2: serializa a conversa inteira no JSON {"tipo":"CONVERSA","mensagens":[...]}
+   // que o middleware entrega aos clientes (antes entregava os HTMLs concatenados)
+   public static String lerMensagensDesktop(){
+       JsonObject conversa = new JsonObject();
+       conversa.addProperty("tipo", "CONVERSA");
+       synchronized(mensagensDesktop){
+           conversa.add("mensagens", gson.toJsonTree(mensagensDesktop));
+       }
+       return gson.toJson(conversa);
+   }
+
+   // Item 2: JSON da resposta a uma mensagem recebida: {"tipo":"RESPOSTA","status":"OK","id":"..."}
+   // (antes a resposta era o texto "OK" ou "ERRO")
+   public static String gerarResposta(String status, String id){
+       JsonObject resposta = new JsonObject();
+       resposta.addProperty("tipo", "RESPOSTA");
+       resposta.addProperty("status", status);
+       resposta.addProperty("id", id);
+       return gson.toJson(resposta);
    }
    
     // Item 5: Registra um erro do próprio Middleware no arquivo do serviço onde ele aconteceu sem misturar outros serviços.

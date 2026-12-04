@@ -1,10 +1,12 @@
 package pacote;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import java.awt.event.KeyEvent;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.net.Socket;
-import java.util.ArrayList;
+import java.util.UUID;
 import javax.swing.JOptionPane;
 import javax.swing.text.html.HTMLDocument;
 import javax.swing.text.html.HTMLEditorKit;
@@ -37,7 +39,9 @@ public class frmChat extends javax.swing.JFrame {
                     // Socket client = new Socket("200.128.141.103", 6661);
                     Socket client = new Socket(Util.servidor, 6661);
                     ObjectInputStream input = new ObjectInputStream(client.getInputStream());
-                    String msgs = input.readUTF();
+                    // Item 2: a conversa chega em JSON. readObject em vez de readUTF,
+                    // porque o readUTF só aceita até 64 KB e a conversa em JSON passa disso
+                    String msgs = (String) input.readObject();
                     input.close();
                     client.close();
                     erroEnviado = false;
@@ -49,7 +53,7 @@ public class frmChat extends javax.swing.JFrame {
                                 edtConversa.setText("");
                                 HTMLEditorKit kit = (HTMLEditorKit) edtConversa.getEditorKit();
                                 HTMLDocument doc = (HTMLDocument) edtConversa.getDocument();
-                                kit.insertHTML(doc, doc.getLength(), resolverImagens(msgs), 0, 0, null);
+                                kit.insertHTML(doc, doc.getLength(), montarHtml(msgs), 0, 0, null);
                             } catch (Exception ex) {
                                 System.out.println("FrmChat::FrmChat: Error " + ex.getMessage());
                                 Util.enviarErro("frmChat:frmChat", ex);
@@ -80,11 +84,49 @@ public class frmChat extends javax.swing.JFrame {
         });
     }
 
-    // Etapa 3: as mensagens guardam só o caminho /figurinhas/, sem o endereço do servidor.
-    // O navegador já resolve esse caminho sozinho; aqui o Desktop completa com a URL do servidor Web.
-    private String resolverImagens(String html) {
-        return html.replace("'/figurinhas/", "'" + Util.urlFigurinhas)
-                .replace("\"/figurinhas/", "\"" + Util.urlFigurinhas);
+    // Item 2: recebe o JSON {"tipo":"CONVERSA","mensagens":[...]} do middleware,
+    // desserializa cada mensagem em objeto e monta o HTML que aparece na tela.
+    // As imagens (avatar e figurinhas) vêm da pasta /figurinhas do servidor Web.
+    private String montarHtml(String json) {
+        JsonObject conversa = JsonParser.parseString(json).getAsJsonObject();
+        // Desserialização: texto JSON -> objetos Mensagem
+        Mensagem[] mensagens = Util.gson.fromJson(conversa.get("mensagens"), Mensagem[].class);
+
+        String html = "";
+        for (Mensagem m : mensagens) {
+            String texto = m.getConteudo();
+            html += "<img src='" + Util.urlFigurinhas + escaparHtml(m.getAvatar()) + "' width='24px' height='24px'> ";
+            html += "<font color='" + escaparHtml(m.getCor()) + "'><b>" + escaparHtml(m.getRemetente()) + " </b></font>";
+
+            if (m.getModo().equals("fala")) {
+                html += "fala: " + escaparHtml(texto);
+            } else if (m.getModo().equals("grita")) {
+                html += "<b>grita: </b> <font size='+2'>" + escaparHtml(texto.toUpperCase()) + "</font>";
+            } else if (m.getModo().equals("sussurra")) {
+                html += "<font size='-1'><i>sussura: </i>" + escaparHtml(texto.toLowerCase()) + "</font>";
+            } else if (m.getModo().equals("xinga")) {
+                html += "<font size='+1' color='red'><b><u>xinga: " + escaparHtml(texto.toUpperCase()) + "</u></b></font>";
+            } else if (m.getModo().equals("diz")) {
+                html += "diz: " + escaparHtml(texto);
+            }
+
+            if (m.getFigurinha() != null) {
+                html += "<br><img src='" + Util.urlFigurinhas + escaparHtml(m.getFigurinha()) + "' width='64' height='64'>";
+            }
+
+            html += "<br>";
+        }
+        return html;
+    }
+
+    // Item 2: o conteúdo agora é texto puro; trocar < > & ' " impede que alguém
+    // digite HTML no chat e altere a tela dos outros
+    private String escaparHtml(String texto) {
+        if (texto == null) {
+            return "";
+        }
+        return texto.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                .replace("'", "&#39;").replace("\"", "&quot;");
     }
     
     // Etapa 3: as figurinhas saíram do .jar e agora são carregadas por URL do servidor Web.
@@ -159,65 +201,47 @@ public class frmChat extends javax.swing.JFrame {
         popupEmojis.add(abas);
     }
 
+    // Item 2: em vez de montar um HTML pronto, monta um objeto Mensagem só com os dados
+    // e o envia em JSON. A formatação (cores, tamanhos, imagens) é feita por cada cliente
+    // na hora de exibir (ver montarHtml).
     public void gerarAndEnviarMsg() {
-        this.msg = "";
-        this.msg += "<img src='/figurinhas/" + Util.avatar + "' width='24px' height='24px'> ";
-        this.msg += "<font color='" + Util.cor + "'><b>" + Util.nickname + " </b></font>";
-
-        if (selectModo.getSelectedItem().toString().equals("Fala")) {
-            this.msg += "fala: " + this.inputTxtMensagem.getText();
-        } else if (selectModo.getSelectedItem().toString().equals("Grita")) {
-            this.msg += "<b>grita: </b> <font size='+2'>" + this.inputTxtMensagem.getText().toUpperCase() + "</font>";
-        } else if (selectModo.getSelectedItem().toString().equals("Sussurra")) {
-            this.msg += "<font size='-1'><i>sussura: </i>" + this.inputTxtMensagem.getText().toLowerCase() + "</font>";
-        } else if (selectModo.getSelectedItem().toString().equals("Xinga")) {
-            this.msg += "<font size='+1' color='red'><b><u>xinga: " + this.inputTxtMensagem.getText().toUpperCase() + "</u></b></font>";
-        }
-
-        // if(!selectEmoji.getSelectedItem().toString().equals("Nenhum")){
-        //     this.msg += "<img src='images/" + selectEmoji.getSelectedItem().toString().toLowerCase() + ".png' width='15' height='15'>";
-        // }
-        if (figurinhaSelecionada != null) {
-            this.msg += "<br><img src='/figurinhas/" + figurinhaSelecionada + "' width='64' height='64'>";
-        }
-
-        this.msg += "<br>";
-
-        ArrayList<String> codigos = new ArrayList<>();
-        ArrayList<String> simbolos = new ArrayList<>();
-
-        codigos.add(":-)");
-        simbolos.add("&#128512;");
-        codigos.add(";-)");
-        simbolos.add("&#128521;");
-        codigos.add("x-x");
-        simbolos.add("&#128565;");
-        codigos.add(":-(");
-        simbolos.add("&#128551;");
-        codigos.add(";-;");
-        simbolos.add("&#128557;");
-
-        // for(int i=0; i < codigos.size(); i++){
-        //     this.msg = this.msg.replace(codigos.get(i), simbolos.get(i));
-        // }
+        // Os códigos de emoji digitados (:-) <3 ...) viram o próprio caractere do emoji
+        String texto = this.inputTxtMensagem.getText();
         for (Object[] e : EMOJIS) {
-            this.msg = this.msg.replace((String) e[0], "&#" + e[1] + ";");
+            texto = texto.replace((String) e[0], new String(Character.toChars((int) e[1])));
         }
-        
+
+        Mensagem mensagem = new Mensagem();
+        mensagem.setTipo("MENSAGEM");
+        mensagem.setId(UUID.randomUUID().toString());
+        mensagem.setRemetente(Util.nickname);
+        mensagem.setDestinatario("TODOS");
+        mensagem.setConteudo(texto);
+        mensagem.setModo(selectModo.getSelectedItem().toString().toLowerCase()); // fala, grita, sussurra, xinga
+        mensagem.setCor(Util.cor);
+        mensagem.setAvatar(Util.avatar);
+        mensagem.setFigurinha(figurinhaSelecionada);
+        mensagem.setOrigem("desktop");
+
+        // Serialização: objeto Mensagem -> texto JSON
+        this.msg = Util.gson.toJson(mensagem);
+
         try {
             Socket client = new Socket(Util.servidor, 6662);
             client.setSoTimeout(3000);
-            
+
             ObjectOutputStream output = new ObjectOutputStream(client.getOutputStream());
             output.writeUTF(this.msg);
             output.flush();
-            
+
             ObjectInputStream input = new ObjectInputStream(client.getInputStream());
-            String resposta = input.readUTF();
+            String json = input.readUTF();
             input.close();
             client.close();
-            
-            if(resposta.equals("OK")){
+
+            // Desserialização da resposta {"tipo":"RESPOSTA","status":"OK","id":"..."}
+            JsonObject resposta = JsonParser.parseString(json).getAsJsonObject();
+            if(resposta.get("status").getAsString().equals("OK")){
                 inputTxtMensagem.setText("");
                 selectModo.setSelectedIndex(0);
                 // selectEmoji.setSelectedIndex(0);

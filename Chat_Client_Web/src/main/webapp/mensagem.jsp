@@ -6,6 +6,11 @@
 
 <%@page import="java.net.HttpURLConnection"%>
 <%@page import="java.net.URI"%>
+<%@page import="java.util.UUID"%>
+<%@page import="com.google.gson.Gson"%>
+<%@page import="com.google.gson.JsonObject"%>
+<%@page import="com.google.gson.JsonParser"%>
+<%@page import="com.mycompany.chat_client_web.Mensagem"%>
 <%@page contentType="text/html" pageEncoding="UTF-8"%>
 <%@include file="/WEB-INF/enviarErro.jspf"%>
 <!DOCTYPE html>
@@ -17,24 +22,42 @@
     <body>
         <% // Scriptlet
             if(request.getParameter("btnEnviar") != null){
-                String msg = "";
-                msg += "<img src=\"/figurinhas/" + session.getAttribute("avatar") + "\" width=\"30\" height=\"30\">";
-                msg += "<font size=\"+1\" color=\"" + session.getAttribute("cor") + "\"><b>" + session.getAttribute("nickname") + "</font></b>";
-                msg += " diz: " + request.getParameter("txtMsg");
+                // Item 2: em vez de montar um HTML pronto, monta um objeto Mensagem só com os dados
+                // e o envia em JSON. A formatação é feita na hora de exibir (conversa.jsp).
+                Mensagem mensagem = new Mensagem();
+                mensagem.setTipo("MENSAGEM");
+                mensagem.setId(UUID.randomUUID().toString());
+                mensagem.setRemetente((String) session.getAttribute("nickname"));
+                mensagem.setDestinatario("TODOS");
+                mensagem.setConteudo(request.getParameter("txtMsg"));
+                mensagem.setModo("diz");
+                mensagem.setCor((String) session.getAttribute("cor"));
+                mensagem.setAvatar((String) session.getAttribute("avatar"));
                 if(!request.getParameter("cbEmoji").isEmpty()){
-                    msg += "<img src=\"" + request.getParameter("cbEmoji") + "\" width=\"30\" height=\"30\">";
-                }                
-                msg += "<br>";
-                
+                    // o combo traz o caminho (/figurinhas/coracao.png); no JSON vai só o nome do arquivo
+                    mensagem.setFigurinha(request.getParameter("cbEmoji").replace("/figurinhas/", ""));
+                }
+                mensagem.setOrigem("web");
+
+                // Serialização: objeto Mensagem -> texto JSON
+                String json = new Gson().toJson(mensagem);
+
                 try{
                     HttpURLConnection conexao = (HttpURLConnection) URI.create("http://127.0.0.1:6664/mensagens").toURL().openConnection();
                     conexao.setReadTimeout(3000);
                     conexao.setRequestMethod("POST");
+                    conexao.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
                     conexao.setDoOutput(true);
-                    conexao.getOutputStream().write(msg.getBytes("UTF-8"));
+                    conexao.getOutputStream().write(json.getBytes("UTF-8"));
                     int status = conexao.getResponseCode();
+                    String statusResposta = "ERRO";
+                    if(status == 200){
+                        // Desserialização da resposta {"tipo":"RESPOSTA","status":"OK","id":"..."}
+                        JsonObject resposta = JsonParser.parseString(new String(conexao.getInputStream().readAllBytes(), "UTF-8")).getAsJsonObject();
+                        statusResposta = resposta.get("status").getAsString();
+                    }
                     conexao.disconnect();
-                    if(status != 200){
+                    if(!statusResposta.equals("OK")){
                         out.print("<p style='color:red'>A mensagem não foi gravada no servidor. Tente enviar novamente.</p>");
                     }
                 } catch(Exception error){
