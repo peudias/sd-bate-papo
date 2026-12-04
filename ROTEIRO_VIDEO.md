@@ -98,6 +98,8 @@ Total: cerca de **35 minutos**. Se precisar encurtar, reduza as demonstrações 
 
 ## Parte 2 — Arquitetura (o que veio da aula)
 
+**Diagramas:** abrir o `docs/ARQUITETURA.md` no GitHub e mostrar o **nível 1** (o sistema inteiro) e o **nível 2** (os serviços do middleware e as classes dos clientes). Nas partes seguintes, cada item tem o seu diagrama de sequência (nível 3).
+
 **Mostrar:** o painel de controle do middleware (ícone na bandeja → "Abrir painel de controle") e, no NetBeans, a pasta `Chat_Middleware_Service/src/main/java/pacote/Threads`.
 
 **Falar:**
@@ -149,6 +151,8 @@ Mostrar também o `CREATE USER 'chat'@'%'`: um usuário só para o middleware, c
 Se der tempo, mostrar `banco/configurar_mysql_windows.ps1`, o script que prepara o MySQL em qualquer PC do grupo (porta 3306 aberta para a rede e firewall liberado).
 
 ### 3.3 Mostrar o código
+
+**Diagrama:** `docs/ARQUITETURA.md`, fluxo 3.1 (passo 7: gravar no banco) e fluxo 3.4 (carregar do banco ao ligar).
 
 Abrir no NetBeans, nesta ordem. As linhas podem mudar com os próximos itens; procure pelos comentários `// Item 1`.
 
@@ -227,6 +231,8 @@ Três tipos de mensagem, identificados pelo campo `tipo`:
 
 ### 4.3 Mostrar o código
 
+**Diagrama:** `docs/ARQUITETURA.md`, fluxos 3.1 (serializar e desserializar a mensagem) e 3.2 (a conversa em JSON).
+
 Procure pelos comentários `// Item 2`.
 
 1. **`Mensagem.java`**: a classe com os campos do JSON. Existe uma cópia igual em cada projeto (middleware, desktop e web), porque são programas separados que só combinam o formato do texto.
@@ -271,6 +277,8 @@ Procure pelos comentários `// Item 2`.
 **Mostrar** o desenho do enunciado: clientes → A → Banco A; A → B (replicação a cada mensagem); B → Banco B; linha tracejada dos clientes até o B.
 
 ### 5.2 Mostrar o código
+
+**Diagrama:** `docs/ARQUITETURA.md`, fluxos 3.1 (passos 9 a 11: replicação), 3.3 (failover) e 3.4 (sincronização ao ligar).
 
 Procure pelos comentários `// Item 7`.
 
@@ -317,6 +325,8 @@ Procure pelos comentários `// Item 7`.
 - **Threads na interface gráfica:** a busca da conversa roda numa **thread separada**, para a janela não travar esperando a rede. Como o Tkinter só pode ser alterado pela thread principal, a thread de rede coloca a resposta numa **fila** (`queue`) e a tela retira de lá a cada 200 ms.
 
 ### 6.2 Mostrar o código
+
+**Diagrama:** `docs/ARQUITETURA.md`, nível 2.2 (as threads e a fila do cliente Python).
 
 Procure pelos comentários `Item 4`.
 
@@ -372,6 +382,8 @@ Cada cliente baixa a imagem por HTTP:  http://<GlassFish>:8080/publicidade/propa
 ```
 
 ### 7.2 Mostrar o código
+
+**Diagrama:** `docs/ARQUITETURA.md`, fluxo 3.5 (multicast, gateway e WebSocket).
 
 Procure pelos comentários `Item 5`.
 
@@ -432,6 +444,8 @@ Navegador ──HTTP 8080 ou HTTPS 8181──► GlassFish        Multicast UDP:
 - **Navegador ↔ GlassFish:** o trecho que o enunciado pede é cliente ↔ middleware, e no cliente web quem conversa com o middleware é o GlassFish, já por HTTPS. Se quiser, o navegador também pode abrir pelo HTTPS do GlassFish (`https://IP:8181/Chat_Client_Web/`); a publicidade passa a usar **WSS** (WebSocket com TLS) sozinha. O navegador avisa que o certificado do GlassFish é próprio.
 
 ### 8.2 Mostrar o código
+
+**Diagrama:** `docs/ARQUITETURA.md`, fluxo 3.6 (handshake TLS).
 
 Procure pelos comentários `Item 3`.
 

@@ -35,3 +35,7 @@ Desktop.ini
 certificados/*.p12
 certificados/*.pem
 Chat_Client_Web/src/main/webapp/WEB-INF/confianca.p12
+
+# Python: arquivos compilados automaticamente
+__pycache__/
+*.pyc

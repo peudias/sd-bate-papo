@@ -14,7 +14,14 @@ Este é o chat desenvolvido em aula (middleware Java + cliente desktop Java + cl
 | 6. Várias instâncias | Cada cliente abre quantas vezes quiser, por `.bat`, sem IDE |
 | 7. Middleware reserva | Middleware **B** com banco próprio, **replicação a cada mensagem** e **failover automático** nos clientes |
 
-O roteiro da videoaula está em [ROTEIRO_VIDEO.md](ROTEIRO_VIDEO.md).
+## Documentação e videoaula
+
+| Material | Onde |
+|---|---|
+| **Videoaula** | *link do YouTube: colar aqui depois de publicar* |
+| Arquitetura em diagramas (3 níveis: contexto, serviços e fluxos de sequência, em Mermaid) | [docs/ARQUITETURA.md](docs/ARQUITETURA.md) |
+| Roteiro da videoaula | [ROTEIRO_VIDEO.md](ROTEIRO_VIDEO.md) |
+| Guia de implantação | este arquivo, seção 3 |
 
 ---
 
@@ -42,6 +49,7 @@ O roteiro da videoaula está em [ROTEIRO_VIDEO.md](ROTEIRO_VIDEO.md).
 | `Chat_Client_Desktop/` | Cliente desktop (Java Swing). `iniciar-desktop.bat` |
 | `Chat_Client_Web/` | Cliente web (JSP, Jakarta EE 10, GlassFish 8). `iniciar-glassfish.bat` |
 | `Chat_Client_Python/` | Cliente Python (Tkinter, só biblioteca padrão). `iniciar-python.bat` |
+| `docs/` | `ARQUITETURA.md`: diagramas da arquitetura e dos fluxos |
 | `banco/` | Scripts do MySQL: `configurar_mysql_windows.ps1`, `criar_banco.sql` (A), `criar_banco_b.sql` (B) |
 | `certificados/` | `gerar_certificados.bat` (chaves e certificado do TLS, gerados com o `keytool`) |
 | `figurinhas/` | Avatares e figurinhas, publicados na pasta pública do GlassFish |
