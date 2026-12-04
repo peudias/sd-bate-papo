@@ -4,7 +4,7 @@ REM Entra primeiro na pasta deste arquivo (a pasta do projeto), porque a pasta
 REM logs usa caminho relativo a ela.
 REM Configuracao (troque os IPs para rodar em rede):
 REM   NOME      B = reserva
-REM   PORTA     porta base. Teste no mesmo PC do A: 6671 (6671..6676, para nao bater com o A)
+REM   PORTA     porta base. Teste no mesmo PC do A: 6671 (6671..6677, para nao bater com o A)
 REM             Gravacao, com o B em outro computador: pode voltar a ser 6661
 REM   BANCO_IP  computador do MySQL do B (Banco B, criado com banco\criar_banco_b.sql)
 REM   BANCO     banco do B

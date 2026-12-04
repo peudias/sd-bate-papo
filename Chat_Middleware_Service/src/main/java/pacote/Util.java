@@ -6,6 +6,7 @@ import pacote.Threads.WebRecepcaoThreads;
 import pacote.Threads.WebEnvioThreads;
 import pacote.Threads.LogRecepcaoThreads;
 import pacote.Threads.ReplicacaoThreads;
+import pacote.Threads.TerceiroThreads;
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -30,6 +31,7 @@ public class Util {
    private static int portaRecepcaoWeb = 6664;
    private static int portaRecepcaoLog = 6665;
    private static int portaReplicacao = 6666;
+   private static int portaTerceiro = 6667;
 
    private static String pathLogs = "logs/";
 
@@ -46,6 +48,7 @@ public class Util {
    public static String nomeMiddleware = "A";
    public static String parceiro = null;
    public static ReplicacaoThreads threadReplicacaoThreads;
+   public static TerceiroThreads threadTerceiroThreads;
 
    public static DesktopRecepcaoThreads threadDesktopRecepcaoThreads;   
    public static DesktopEnvioThreads threadDesktopEnvioThreads;
@@ -86,8 +89,12 @@ public class Util {
        return this.portaReplicacao;
    }
 
+   public int getPortaTerceiro(){
+       return this.portaTerceiro;
+   }
+
    // Item 7: todas as portas são contadas a partir da porta base, na mesma ordem de antes.
-   // A usa 6661..6666 e B usa 6671..6676; assim os dois podem rodar até no mesmo computador.
+   // A usa 6661..6667 e B usa 6671..6677; assim os dois podem rodar até no mesmo computador.
    public static void definirPortas(int portaBase){
        portaEnvioDesktop = portaBase;
        portaRecepcaoDesktop = portaBase + 1;
@@ -95,6 +102,7 @@ public class Util {
        portaRecepcaoWeb = portaBase + 3;
        portaRecepcaoLog = portaBase + 4;
        portaReplicacao = portaBase + 5;
+       portaTerceiro = portaBase + 6;   // Item 4
    }
 
    public String getPathLogs(){

@@ -7,7 +7,7 @@ Roteiro do vídeo do Trabalho 1. Cada item é preenchido quando fica pronto no c
 | 1. Banco de dados remoto | ✅ pronto |
 | 2. JSON | ✅ pronto |
 | 7. Middleware reserva e failover | ✅ pronto |
-| 4. Cliente em outra linguagem | ⏳ a preencher |
+| 4. Cliente em outra linguagem | ✅ pronto |
 | 5. Publicidade multicast | ⏳ a preencher |
 | 3. Criptografia | ⏳ a preencher |
 
@@ -46,7 +46,7 @@ Preencher na hora, com o `ipconfig` de cada máquina:
 - [ ] MySQL configurado em cada PC de banco (`banco/configurar_mysql_windows.ps1`, como Administrador).
 - [ ] Tabela `mensagens` **vazia** antes de gravar, para a demonstração começar limpa.
 - [ ] JARs gerados (*Clean and Build* em cada projeto) e testados pelos `.bat`, **com o NetBeans fechado**.
-- [ ] Firewall liberado (MySQL 3306, middleware 6661–6666, GlassFish 8080) nos PCs do A e do B.
+- [ ] Firewall liberado (MySQL 3306, middleware 6661–6667, GlassFish 8080) nos PCs do A e do B.
 - [ ] IPs trocados nos `.bat` (`iniciar-middleware-A.bat`, `iniciar-middleware-B.bat`, `iniciar-desktop.bat`) e no `WEB-INF/servidores.jspf` do cliente web (depois, *Clean and Build* e redeploy no GlassFish).
 - [ ] Câmera ligada e com o rosto aparecendo para cada integrante que for falar.
 - [ ] Um terminal aberto com o comando de consulta ao banco já digitado.
@@ -63,7 +63,7 @@ Preencher na hora, com o `ipconfig` de cada máquina:
 | 3 | **Item 1: banco de dados remoto** | | 4 min |
 | 4 | Item 2: JSON | | — |
 | 5 | Item 7: middleware reserva e failover | | 5 min |
-| 6 | Item 4: cliente em outra linguagem | | — |
+| 6 | Item 4: cliente em outra linguagem | | 4 min |
 | 7 | Item 5: publicidade multicast | | — |
 | 8 | Item 3: criptografia | | — |
 | 9 | Demonstração final: 6 clientes + queda do middleware A | | 3 min |
@@ -97,6 +97,7 @@ Preencher na hora, com o `ipconfig` de cada máquina:
   - Desktop: **6661** entrega a conversa e **6662** recebe mensagens (socket TCP).
   - Web: **6663** entrega e **6664** recebe (HTTP).
   - Logs: **6665**.
+  - Replicação entre A e B: **6666** (item 7). Terceiro, o cliente Python: **6667** (item 4).
 - Os clientes perguntam ao middleware de tempos em tempos (desktop a cada 2 s, web a cada 5 s) se há mensagens novas.
 - O middleware guarda a conversa **na memória RAM** (`Util.mensagensDesktop`) para responder rápido sem ler o disco a cada pedido.
 
@@ -267,7 +268,7 @@ Procure pelos comentários `// Item 7`.
 1. **Middleware, `Run.java`**: os parâmetros do `java -jar`: nome (A/B), porta base, IP do banco, nome do banco e o endereço do outro middleware.
 2. **`iniciar-middleware-A.bat` e `iniciar-middleware-B.bat`**: o mesmo `.jar` vira A ou B só pelos parâmetros (`set NOME=`, `set PORTA=`, `set BANCO=`, `set PARCEIRO=`).
 3. **Middleware, `Util.java`**
-   - `definirPortas()`: todas as portas são contadas a partir da porta base (A: 6661–6666, B: 6671–6676 no teste em um PC só).
+   - `definirPortas()`: todas as portas são contadas a partir da porta base (A: 6661–6667, B: 6671–6677 no teste em um PC só).
    - `receberMensagem()`: depois de gravar, chama `replicarMensagem()` **antes** de responder OK.
    - `replicarMensagem()`: manda o JSON da mensagem por HTTP POST para `http://parceiro:6666/replicacao`. Se o parceiro estiver fora, registra no log e o chat continua.
    - `receberReplica()`: grava a mensagem que veio do outro middleware **sem repassar de novo** (senão A e B ficariam mandando a mesma mensagem um para o outro).
@@ -290,9 +291,52 @@ Procure pelos comentários `// Item 7`.
 6. Continuar conversando entre desktop, web (e o cliente novo): o B recebe, distribui e grava no Banco B.
 7. Opcional: religar o A e mostrar que ele busca no B as mensagens que perdeu (o `select` no Banco A volta a ter tudo).
 
-## Parte 6 — Item 4: cliente em outra linguagem ⏳
+## Parte 6 — Item 4: cliente em outra linguagem ✅
 
-*A preencher.* Explicar a linguagem e a biblioteca gráfica escolhidas, e mostrar a troca de mensagens com os clientes Java.
+### 6.1 Ensinar a tecnologia (antes do código)
+
+**Falar:**
+- **Objetivo:** provar a **interoperabilidade**: um programa em outra linguagem conversa com o mesmo middleware Java e com os clientes Java, porque todos seguem o mesmo protocolo (o JSON do item 2).
+- **Python:** linguagem interpretada, muito usada e simples de ler. O cliente roda com `python cliente_chat.py`, sem compilar.
+- **Tkinter:** a biblioteca gráfica que já vem com o Python (janelas, botões, campos de texto). Equivale ao Swing do Java.
+- **Socket TCP puro ("socket bruto"):** uma conexão TCP onde trafegam só **bytes**. Quem combina o significado desses bytes é o protocolo da aplicação.
+- **Por que um serviço novo no middleware:** o cliente desktop usa `ObjectOutputStream`, que é a **serialização própria do Java**. O Python não entende esse formato. Então o "Serviço Terceiro" fala **texto UTF-8 com JSON**, que qualquer linguagem entende.
+- **Protocolo em linhas:** cada conexão leva **uma linha de JSON** e recebe **uma linha de JSON** de volta. O `
+` marca onde a mensagem termina, porque o TCP é um fluxo contínuo de bytes e não separa mensagens sozinho.
+  - `{"tipo":"BUSCAR"}` → `{"tipo":"CONVERSA","mensagens":[...]}`
+  - `{"tipo":"MENSAGEM",...}` → `{"tipo":"RESPOSTA","status":"OK","id":"..."}`
+- **Threads na interface gráfica:** a busca da conversa roda numa **thread separada**, para a janela não travar esperando a rede. Como o Tkinter só pode ser alterado pela thread principal, a thread de rede coloca a resposta numa **fila** (`queue`) e a tela retira de lá a cada 200 ms.
+
+### 6.2 Mostrar o código
+
+Procure pelos comentários `Item 4`.
+
+1. **Middleware, `Threads/TerceiroThreads.java`**: o `ServerSocket` da porta **6667**, no molde do `DesktopRecepcaoThreads`. Lê uma linha com `BufferedReader` em UTF-8, olha o campo `tipo` e:
+   - `BUSCAR`: responde `Util.lerMensagensDesktop()` (o mesmo JSON que o web recebe);
+   - `MENSAGEM`: chama `Util.receberMensagem(json, "python")`, o **mesmo caminho** dos outros clientes. Grava no banco e replica para o B.
+2. **Middleware, `PainelDeControle.java`**: o botão **"Serviço Terceiro"**, que já existia, agora liga e desliga esse serviço.
+3. **`Chat_Client_Python/cliente_chat.py`**
+   - `conectar()`: abre o socket no middleware em uso e, se ele não responder, tenta o outro. É o mesmo failover do item 7 nos clientes Java.
+   - `enviar_requisicao()`: `json.dumps` (**serialização**) + `
+`, envia, lê até o `
+` e faz `json.loads` (**desserialização**).
+   - `TelaLogin`: nickname, cor e avatar, como no desktop.
+   - `TelaChat.buscar_conversa()`: a thread que pergunta a conversa a cada 1 s.
+   - `TelaChat.mostrar_conversa()`: monta a conversa com avatar, nickname colorido e os modos (grita maior, sussurra pequeno e itálico, xinga vermelho e sublinhado) e as figurinhas. O texto entra como **texto puro**, então não há risco de alguém injetar HTML.
+   - `TelaChat.enviar()`: monta a mensagem com **os mesmos campos** da classe `Mensagem` do Java e `origem = "python"`.
+   - `carregar_imagem()`: baixa os avatares e figurinhas por HTTP do GlassFish, como o desktop.
+4. **`iniciar-python.bat`**: abre o cliente sem IDE, com os endereços do A e do B.
+
+### 6.3 Demonstração
+
+1. No painel do middleware, ativar **Serviço Terceiro** (no A e no B).
+2. Abrir **2 clientes Python** (`iniciar-python.bat` duas vezes), mais um desktop e um web.
+3. Mandar mensagens do Python nos 4 modos, com figurinha, e mostrar que aparecem no desktop e no web. Depois responder do desktop e do web e mostrar que aparece no Python.
+4. Mostrar no banco a coluna `origem` com `python`:
+   ```
+   mysql -u chat -p -e "select remetente, conteudo, origem from chat_sd.mensagens order by data_hora"
+   ```
+5. (Item 7) Derrubar o A e mostrar que o título do Python também passa para "conectado ao middleware B".
 
 ## Parte 7 — Item 5: publicidade multicast ⏳
 

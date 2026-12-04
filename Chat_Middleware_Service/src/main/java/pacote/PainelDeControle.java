@@ -9,6 +9,7 @@ import pacote.Threads.DesktopEnvioThreads;
 import pacote.Threads.WebRecepcaoThreads;
 import pacote.Threads.WebEnvioThreads;
 import pacote.Threads.LogRecepcaoThreads;
+import pacote.Threads.TerceiroThreads;
 
 /**
  *
@@ -227,8 +228,12 @@ public class PainelDeControle extends javax.swing.JFrame {
     private void btnControlTerceiroActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnControlTerceiroActionPerformed
         if(btnControlTerceiro.isSelected()){
             btnControlTerceiro.setText("Desativar");
+            // Item 4: liga o socket TCP do cliente em outra linguagem (Python)
+            Util.threadTerceiroThreads = new TerceiroThreads();
+            Thread.ofVirtual().start(Util.threadTerceiroThreads);
         } else {
             btnControlTerceiro.setText("Ativar");
+            Util.threadTerceiroThreads.fecharServidor();
         }
     }//GEN-LAST:event_btnControlTerceiroActionPerformed
 

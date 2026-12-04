@@ -13,7 +13,7 @@ public class Run {
         //   args[2] = IP do servidor do banco (Item 1)
         //   args[3] = nome do banco (A: chat_sd, B: chat_sd_b)
         //   args[4] = o outro middleware, no formato ip:portaBase (opcional)
-        // Sem argumentos, funciona como antes: middleware A, portas 6661..6666, banco local, sem replicação.
+        // Sem argumentos, funciona como antes: middleware A, portas 6661..6667, banco local, sem replicação.
         if(args.length >= 4){
             Util.nomeMiddleware = args[0];
             Util.definirPortas(Integer.parseInt(args[1]));

@@ -4,7 +4,7 @@ REM Entra primeiro na pasta deste arquivo (a pasta do projeto), porque a pasta
 REM logs usa caminho relativo a ela.
 REM Configuracao (troque os IPs para rodar em rede):
 REM   NOME      A = principal
-REM   PORTA     porta base; o A usa 6661..6666
+REM   PORTA     porta base; o A usa 6661..6667
 REM   BANCO_IP  computador do MySQL do A (Item 1)
 REM   BANCO     banco do A
 REM   PARCEIRO  o middleware B, no formato ip:portaBase (para onde as mensagens sao replicadas)
