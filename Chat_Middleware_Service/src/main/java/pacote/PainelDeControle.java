@@ -10,6 +10,7 @@ import pacote.Threads.WebRecepcaoThreads;
 import pacote.Threads.WebEnvioThreads;
 import pacote.Threads.LogRecepcaoThreads;
 import pacote.Threads.TerceiroThreads;
+import pacote.Threads.PublicidadeThreads;
 
 /**
  *
@@ -240,8 +241,12 @@ public class PainelDeControle extends javax.swing.JFrame {
     private void btnControlPublicidadeActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnControlPublicidadeActionPerformed
         if(btnControlPublicidade.isSelected()){
             btnControlPublicidade.setText("Desativar");
+            // Item 5: começa a enviar a propaganda da vez por multicast
+            Util.threadPublicidadeThreads = new PublicidadeThreads();
+            Thread.ofVirtual().start(Util.threadPublicidadeThreads);
         } else {
             btnControlPublicidade.setText("Ativar");
+            Util.threadPublicidadeThreads.fecharServidor();
         }
     }//GEN-LAST:event_btnControlPublicidadeActionPerformed
 

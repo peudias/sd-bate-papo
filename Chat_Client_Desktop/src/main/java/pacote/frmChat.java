@@ -23,6 +23,7 @@ public class frmChat extends javax.swing.JFrame {
     private static final String[] FIGURINHAS = {"coracao.png", "dinheiro.png", "beijo.png"};
     private static final String[] GIFS = {"funny.gif", "sonic-thumbs-up.gif", "danca.gif"};
     private String figurinhaSelecionada = null;
+    private javax.swing.JLabel lblPublicidade = new javax.swing.JLabel(); // Item 5
     private static final java.util.logging.Logger logger = java.util.logging.Logger.getLogger(frmChat.class.getName());
 
     /**
@@ -31,6 +32,8 @@ public class frmChat extends javax.swing.JFrame {
     public frmChat() {
         initComponents();
         montarPopupEmojis();
+        montarEspacoPublicidade();
+        Thread.startVirtualThread(this::receberPublicidade);
         Thread.startVirtualThread(() -> {
             String ultimoConteudo = null;
             boolean erroEnviado = false;
@@ -87,6 +90,46 @@ public class frmChat extends javax.swing.JFrame {
                 }
             }
         });
+    }
+
+    // Item 5: espaço da publicidade no topo da janela. A tela gerada pelo NetBeans fica intacta:
+    // ela é colocada no centro de um painel novo, e a propaganda vai em cima.
+    private void montarEspacoPublicidade() {
+        lblPublicidade.setHorizontalAlignment(javax.swing.SwingConstants.CENTER);
+        lblPublicidade.setPreferredSize(new java.awt.Dimension(600, 84));
+        lblPublicidade.setText("(aguardando publicidade)");
+        javax.swing.JPanel tela = new javax.swing.JPanel(new java.awt.BorderLayout());
+        tela.add(lblPublicidade, java.awt.BorderLayout.NORTH);
+        tela.add(getContentPane(), java.awt.BorderLayout.CENTER);
+        setContentPane(tela);
+        pack();
+    }
+
+    // Item 5: entra no grupo multicast e espera os avisos do middleware.
+    // Cada aviso {"tipo":"PUBLICIDADE","arquivo":"..."} diz qual imagem baixar por HTTP do GlassFish.
+    private void receberPublicidade() {
+        try (java.net.MulticastSocket receptor = new java.net.MulticastSocket(Util.portaMulticast)) {
+            java.net.InetAddress grupo = java.net.InetAddress.getByName(Util.grupoMulticast);
+            receptor.joinGroup(new java.net.InetSocketAddress(grupo, Util.portaMulticast), null);
+            byte[] buffer = new byte[1024];
+            while (true) {
+                java.net.DatagramPacket pacote = new java.net.DatagramPacket(buffer, buffer.length);
+                receptor.receive(pacote); // fica parado aqui até chegar um aviso
+                String json = new String(pacote.getData(), 0, pacote.getLength(), "UTF-8");
+                JsonObject aviso = JsonParser.parseString(json).getAsJsonObject();
+                if (aviso.get("tipo").getAsString().equals("PUBLICIDADE")) {
+                    String arquivo = aviso.get("arquivo").getAsString();
+                    javax.swing.ImageIcon imagem = new javax.swing.ImageIcon(java.net.URI.create(Util.urlPublicidade + arquivo).toURL());
+                    javax.swing.SwingUtilities.invokeLater(() -> {
+                        lblPublicidade.setText(null);
+                        lblPublicidade.setIcon(imagem);
+                    });
+                }
+            }
+        } catch (Exception error) {
+            System.out.println("FrmChat::receberPublicidade: Error " + error.getMessage());
+            Util.enviarErro("frmChat:receberPublicidade", error);
+        }
     }
 
     // Item 2: recebe o JSON {"tipo":"CONVERSA","mensagens":[...]} do middleware,

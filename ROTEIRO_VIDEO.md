@@ -8,7 +8,7 @@ Roteiro do vídeo do Trabalho 1. Cada item é preenchido quando fica pronto no c
 | 2. JSON | ✅ pronto |
 | 7. Middleware reserva e failover | ✅ pronto |
 | 4. Cliente em outra linguagem | ✅ pronto |
-| 5. Publicidade multicast | ⏳ a preencher |
+| 5. Publicidade multicast | ✅ pronto |
 | 3. Criptografia | ⏳ a preencher |
 
 ---
@@ -46,7 +46,8 @@ Preencher na hora, com o `ipconfig` de cada máquina:
 - [ ] MySQL configurado em cada PC de banco (`banco/configurar_mysql_windows.ps1`, como Administrador).
 - [ ] Tabela `mensagens` **vazia** antes de gravar, para a demonstração começar limpa.
 - [ ] JARs gerados (*Clean and Build* em cada projeto) e testados pelos `.bat`, **com o NetBeans fechado**.
-- [ ] Firewall liberado (MySQL 3306, middleware 6661–6667, GlassFish 8080) nos PCs do A e do B.
+- [ ] Firewall liberado com `liberar_firewall_rede.ps1` (como Administrador) em **todos** os PCs: middleware 6661–6677, GlassFish 8080 e multicast UDP 6690. O MySQL 3306 é liberado pelo `configurar_mysql_windows.ps1`.
+- [ ] Pasta `publicidade/` copiada para `glassfish/domains/domain1/docroot/publicidade` no PC do GlassFish (ao lado da `figurinhas`).
 - [ ] IPs trocados nos `.bat` (`iniciar-middleware-A.bat`, `iniciar-middleware-B.bat`, `iniciar-desktop.bat`) e no `WEB-INF/servidores.jspf` do cliente web (depois, *Clean and Build* e redeploy no GlassFish).
 - [ ] Câmera ligada e com o rosto aparecendo para cada integrante que for falar.
 - [ ] Um terminal aberto com o comando de consulta ao banco já digitado.
@@ -64,7 +65,7 @@ Preencher na hora, com o `ipconfig` de cada máquina:
 | 4 | Item 2: JSON | | — |
 | 5 | Item 7: middleware reserva e failover | | 5 min |
 | 6 | Item 4: cliente em outra linguagem | | 4 min |
-| 7 | Item 5: publicidade multicast | | — |
+| 7 | Item 5: publicidade multicast | | 4 min |
 | 8 | Item 3: criptografia | | — |
 | 9 | Demonstração final: 6 clientes + queda do middleware A | | 3 min |
 | 10 | Encerramento | | 30 s |
@@ -338,9 +339,57 @@ Procure pelos comentários `Item 4`.
    ```
 5. (Item 7) Derrubar o A e mostrar que o título do Python também passa para "conectado ao middleware B".
 
-## Parte 7 — Item 5: publicidade multicast ⏳
+## Parte 7 — Item 5: publicidade sincronizada por multicast ✅
 
-*A preencher.* Explicar o que é multicast (UDP, grupo, um envio para vários receptores). Mostrar a propaganda **mudando ao mesmo tempo** no desktop, no web e no cliente da outra linguagem.
+### 7.1 Ensinar a tecnologia (antes do código)
+
+**Falar:**
+- **UDP:** protocolo de transporte **sem conexão**. Manda pacotes (datagramas) soltos, sem confirmação de entrega. É mais leve que o TCP e serve bem para avisos curtos, onde perder um de vez em quando não faz mal (o próximo chega em 10 s).
+- **Unicast x broadcast x multicast:**
+  - unicast: de um para um (o que o chat usa);
+  - broadcast: de um para **todos** da rede;
+  - **multicast:** de um para **um grupo** de interessados.
+- **Grupo multicast:** um endereço especial, na faixa 224.0.0.0 a 239.255.255.255. Usamos **230.0.0.10, porta UDP 6690**. Quem quer receber "entra no grupo" (`joinGroup`), e a rede entrega **uma cópia do mesmo pacote** a todos os membros ao mesmo tempo. É isso que deixa a propaganda **sincronizada**.
+- **TTL (time to live):** quantos roteadores o pacote pode atravessar. Na rede local basta 1.
+- **O aviso não leva a imagem, só o nome dela**, em JSON: `{"tipo":"PUBLICIDADE","arquivo":"propaganda2.png","middleware":"A"}`. Cada cliente baixa o arquivo por **HTTP** na pasta pública `/publicidade` do GlassFish. O pacote fica pequeno, e trocar uma propaganda é só trocar o arquivo na pasta.
+- **O problema do navegador:** o JavaScript do navegador **não consegue** receber UDP nem entrar em grupo multicast. A solução, permitida pelo enunciado, é um **gateway**: um programa no servidor web que entra no grupo no lugar do navegador e repassa o aviso por **WebSocket**.
+- **WebSocket:** uma conexão que fica **aberta** entre o navegador e o servidor. Assim o servidor **empurra** a mensagem na hora em que ela chega, sem a página ficar perguntando de tempos em tempos (como a `conversa.jsp` faz).
+
+**Desenho para mostrar:**
+```
+Middleware A ──(multicast UDP 230.0.0.10:6690, a cada 10 s)──► cliente desktop (Java)
+                                                           ──► cliente Python
+                                                           ──► gateway no GlassFish ──(WebSocket)──► navegadores
+Cada cliente baixa a imagem por HTTP:  http://<GlassFish>:8080/publicidade/propaganda2.png
+```
+
+### 7.2 Mostrar o código
+
+Procure pelos comentários `Item 5`.
+
+1. **Pasta `publicidade/`**: as imagens. Uma delas, `propaganda5.gif`, é um **GIF animado** (o carrinho do Qual Atacarejo entrando). Elas ficam copiadas em `docroot/publicidade` no GlassFish, que é a pasta pública do servidor web.
+2. **Middleware, `Util.java`**: `grupoMulticast`, `portaMulticast`, `intervaloPublicidade` (10 s) e a lista `PROPAGANDAS`.
+3. **Middleware, `Threads/PublicidadeThreads.java`**: o laço que, a cada intervalo, monta o JSON e faz `MulticastSocket.send()` para o grupo.
+   - **Integração com o item 7:** o A sempre envia. O B só envia quando `Util.parceiroNoAr()` diz que o A caiu, para os clientes não receberem dois avisos diferentes.
+4. **Middleware, `PainelDeControle.java`**: o botão **Serviço Publicidade** liga e desliga a thread.
+5. **Desktop, `frmChat.java`**
+   - `receberPublicidade()`: `MulticastSocket` + `joinGroup`, fica parado no `receive()` esperando o aviso, baixa a imagem pela URL e mostra no `lblPublicidade`.
+   - `montarEspacoPublicidade()`: coloca o espaço da propaganda no topo, sem mexer na tela gerada pelo NetBeans.
+6. **Python, `cliente_chat.py`, `receber_publicidade()`**: a mesma coisa com o módulo `socket`: `bind` na porta 6690, `IP_ADD_MEMBERSHIP` para entrar no grupo e `recvfrom`. A imagem entra no topo da janela.
+   - O Tkinter só mostra o 1º quadro de um GIF. Por isso `carregar_quadros()` lê cada quadro (`format="gif -index N"`) e `animar()` troca um por um com `after`. No desktop e no web o GIF anima sozinho (`ImageIcon` e `<img>`).
+7. **Web, o gateway**
+   - `PublicidadeGateway.java`: um `@WebListener` que o GlassFish inicia junto com a aplicação. Ele entra no grupo multicast e, a cada aviso, chama `PublicidadeWebSocket.enviarATodos()`.
+   - `PublicidadeWebSocket.java`: o `@ServerEndpoint("/publicidade")`. Guarda os navegadores conectados e repassa o JSON a todos.
+   - `publicidade.jsp`: o JavaScript abre o `new WebSocket(...)` e, no `onmessage`, faz `JSON.parse` e troca o `src` da imagem. Entra no `chat.jsp` como mais um iframe.
+8. **`liberar_firewall_rede.ps1`**: libera a porta UDP 6690 (e as do chat) no Firewall do Windows.
+
+### 7.3 Demonstração
+
+1. Deixar lado a lado: **desktop, web e Python** (de preferência em PCs diferentes).
+2. No painel do middleware A, ativar **Serviço Publicidade**.
+3. Mostrar a propaganda **trocando ao mesmo tempo** nos três tipos de cliente, a cada 10 s, inclusive o GIF animado. Na janela preta do middleware aparece `PublicidadeThreads: enviado propagandaX.png` no mesmo momento.
+4. Mostrar a pasta `publicidade` e abrir `http://<IP do GlassFish>:8080/publicidade/propaganda1.png` no navegador: é um arquivo comum servido por HTTP.
+5. (Item 7) Ativar a publicidade também no B e derrubar o A: depois de alguns segundos, o B assume os avisos e as propagandas continuam trocando.
 
 ## Parte 8 — Item 3: criptografia ⏳
 

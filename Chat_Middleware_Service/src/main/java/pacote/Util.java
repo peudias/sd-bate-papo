@@ -7,6 +7,7 @@ import pacote.Threads.WebEnvioThreads;
 import pacote.Threads.LogRecepcaoThreads;
 import pacote.Threads.ReplicacaoThreads;
 import pacote.Threads.TerceiroThreads;
+import pacote.Threads.PublicidadeThreads;
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -49,6 +50,16 @@ public class Util {
    public static String parceiro = null;
    public static ReplicacaoThreads threadReplicacaoThreads;
    public static TerceiroThreads threadTerceiroThreads;
+   public static PublicidadeThreads threadPublicidadeThreads;
+
+   // Item 5: publicidade por multicast. Endereço do grupo (faixa 224.0.0.0 a 239.255.255.255) e porta UDP,
+   // iguais para A e B, porque os clientes escutam um grupo só.
+   public static String grupoMulticast = "230.0.0.10";
+   public static int portaMulticast = 6690;
+   // de quantos em quantos segundos a propaganda muda
+   public static int intervaloPublicidade = 10;
+   // arquivos da pasta /publicidade do GlassFish, mostrados nesta ordem
+   public static final String[] PROPAGANDAS = {"propaganda5.gif", "propaganda2.png", "propaganda3.png", "propaganda4.png"};
 
    public static DesktopRecepcaoThreads threadDesktopRecepcaoThreads;   
    public static DesktopEnvioThreads threadDesktopEnvioThreads;
@@ -215,6 +226,19 @@ public class Util {
        } catch(Exception error){
            System.out.println("Util::replicarMensagem: parceiro " + parceiro + " indisponível: " + error.getMessage());
            registrarErro("replicacao", "Util:replicarMensagem", error);
+       }
+   }
+
+   // Item 7 / Item 5: testa se o outro middleware está no ar (abre e fecha uma conexão no serviço de replicação)
+   public static boolean parceiroNoAr(){
+       if(parceiro == null) return false;
+       try(java.net.Socket teste = new java.net.Socket()){
+           String ip = parceiro.split(":")[0];
+           int portaBase = Integer.parseInt(parceiro.split(":")[1]);
+           teste.connect(new java.net.InetSocketAddress(ip, portaBase + 5), 1000);
+           return true;
+       } catch(Exception error){
+           return false;
        }
    }
 

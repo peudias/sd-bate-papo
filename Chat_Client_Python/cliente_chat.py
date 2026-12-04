@@ -14,6 +14,7 @@ import base64
 import json
 import queue
 import socket
+import struct
 import sys
 import threading
 import time
@@ -38,6 +39,11 @@ if len(sys.argv) > 2:
 
 # As imagens (avatares e figurinhas) ficam na pasta /figurinhas do GlassFish, no computador do A
 URL_FIGURINHAS = "http://" + SERVIDORES[0].split(":")[0] + ":8080/figurinhas/"
+URL_PUBLICIDADE = "http://" + SERVIDORES[0].split(":")[0] + ":8080/publicidade/"
+
+# Item 5: grupo multicast onde o middleware avisa qual propaganda mostrar
+GRUPO_MULTICAST = "230.0.0.10"
+PORTA_MULTICAST = 6690
 
 # Mesmas opções do cliente desktop Java
 CORES = [("Azul", "blue"), ("Rosa", "pink"), ("Verde", "green")]
@@ -107,13 +113,14 @@ def enviar_requisicao(pedido):
 imagens = {}  # cache: cada arquivo é baixado uma vez só
 
 
-def carregar_imagem(arquivo, tamanho):
+def carregar_imagem(arquivo, tamanho, url=None):
     """Baixa a imagem e ajusta para mais ou menos 'tamanho' pixels. O Tkinter lê PNG e GIF (só o 1º quadro)."""
-    chave = (arquivo, tamanho)
+    url = url or URL_FIGURINHAS
+    chave = (url + arquivo, tamanho)
     if chave in imagens:
         return imagens[chave]
     try:
-        dados = urllib.request.urlopen(URL_FIGURINHAS + arquivo, timeout=3).read()
+        dados = urllib.request.urlopen(url + arquivo, timeout=3).read()
         imagem = tk.PhotoImage(data=base64.b64encode(dados))
         maior = max(imagem.width(), imagem.height())
         if maior > tamanho:
@@ -125,6 +132,29 @@ def carregar_imagem(arquivo, tamanho):
         imagem = None
     imagens[chave] = imagem
     return imagem
+
+
+def carregar_quadros(arquivo, url):
+    """Item 5: o Tkinter só mostra o 1º quadro de um GIF. Para animar, lê cada quadro
+    com format="gif -index N" e devolve a lista; a tela troca um por um (TelaChat.animar)."""
+    chave = (url + arquivo, "quadros")
+    if chave in imagens:
+        return imagens[chave]
+    quadros = []
+    try:
+        dados = base64.b64encode(urllib.request.urlopen(url + arquivo, timeout=3).read())
+        if arquivo.lower().endswith(".gif"):
+            while True:
+                try:
+                    quadros.append(tk.PhotoImage(data=dados, format="gif -index " + str(len(quadros))))
+                except tk.TclError:
+                    break  # acabaram os quadros
+        else:
+            quadros.append(tk.PhotoImage(data=dados))
+    except Exception as erro:
+        print("carregar_quadros: " + arquivo + ": " + str(erro))
+    imagens[chave] = quadros
+    return quadros
 
 
 # ---------------------------------------------------------------------------
@@ -188,9 +218,11 @@ class TelaChat:
         janela.resizable(True, True)
         janela.geometry("820x560")
 
-        # Item 5: espaço reservado para a publicidade
-        self.publicidade = tk.Label(janela, text="(espaço da publicidade)", fg="gray", height=2)
+        # Item 5: espaço da publicidade, no topo
+        self.publicidade = tk.Label(janela, text="(aguardando publicidade)", fg="gray", height=5)
         self.publicidade.pack(side="top", fill="x")
+        self.quadros = []       # quadros da propaganda da vez (vários se for GIF animado)
+        self.animacao = None    # próximo passo da animação agendado com after
 
         # Área da conversa
         quadro = tk.Frame(janela)
@@ -229,6 +261,8 @@ class TelaChat:
 
         # Busca a conversa numa thread separada, para a tela não travar enquanto espera a rede
         threading.Thread(target=self.buscar_conversa, daemon=True).start()
+        # Item 5: outra thread fica escutando os avisos de publicidade
+        threading.Thread(target=self.receber_publicidade, daemon=True).start()
         self.processar_fila()
 
     # --- thread de rede: pergunta a conversa ao middleware a cada 1 segundo ---
@@ -243,6 +277,24 @@ class TelaChat:
                 self.fila.put(("erro", None))
                 time.sleep(2)
 
+    # --- Item 5: thread que entra no grupo multicast e espera os avisos do middleware ---
+    def receber_publicidade(self):
+        try:
+            receptor = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
+            # vários clientes no mesmo computador podem escutar a mesma porta
+            receptor.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            receptor.bind(("", PORTA_MULTICAST))
+            # entra no grupo: a partir daqui o sistema operacional entrega os pacotes do grupo a este socket
+            pedido = struct.pack("4s4s", socket.inet_aton(GRUPO_MULTICAST), socket.inet_aton("0.0.0.0"))
+            receptor.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, pedido)
+            while True:
+                dados, remetente = receptor.recvfrom(1024)  # fica parado aqui até chegar um aviso
+                aviso = json.loads(dados.decode("utf-8"))
+                if aviso.get("tipo") == "PUBLICIDADE":
+                    self.fila.put(("publicidade", aviso["arquivo"]))
+        except Exception as erro:
+            print("receber_publicidade: " + str(erro))
+
     # --- thread principal: atualiza a tela com o que a thread de rede trouxe ---
     def processar_fila(self):
         try:
@@ -255,12 +307,32 @@ class TelaChat:
                     if dados != self.ultima_conversa:
                         self.ultima_conversa = dados
                         self.mostrar_conversa(dados["mensagens"])
+                elif tipo == "publicidade":
+                    # baixa a imagem por HTTP no GlassFish e troca no espaço da propaganda
+                    quadros = carregar_quadros(dados, URL_PUBLICIDADE)
+                    if quadros:
+                        self.publicidade.config(text="", height=0)
+                        # para a animação da propaganda anterior e começa a nova
+                        if self.animacao:
+                            self.janela.after_cancel(self.animacao)
+                            self.animacao = None
+                        self.quadros = quadros
+                        self.animar(0)
                 else:
                     self.ultima_conversa = None
                     self.mostrar_erro()
         except queue.Empty:
             pass
         self.janela.after(200, self.processar_fila)
+
+    def animar(self, indice):
+        """Item 5: mostra o quadro 'indice' da propaganda e agenda o próximo (GIF animado).
+        Cada quadro fica 40 ms; o último fica 3 s parado antes de recomeçar."""
+        self.publicidade.config(image=self.quadros[indice])
+        if len(self.quadros) > 1:
+            ultimo = indice == len(self.quadros) - 1
+            self.animacao = self.janela.after(3000 if ultimo else 40, self.animar,
+                                              (indice + 1) % len(self.quadros))
 
     def mostrar_erro(self):
         self.conversa.config(state="normal")

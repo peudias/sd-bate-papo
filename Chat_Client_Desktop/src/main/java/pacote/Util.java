@@ -13,6 +13,10 @@ public class Util {
     public static volatile int servidorAtual = 0;
     public static String urlFigurinhas = "http://localhost:8080/figurinhas/";
     public static String urlLogs = "http://localhost:6665/logs/desktop";
+    // Item 5: grupo multicast onde o middleware avisa a propaganda da vez, e a pasta das imagens no GlassFish
+    public static String grupoMulticast = "230.0.0.10";
+    public static int portaMulticast = 6690;
+    public static String urlPublicidade = "http://localhost:8080/publicidade/";
     // Item 2: o Gson faz a conversão objeto <-> JSON
     public static final com.google.gson.Gson gson = new com.google.gson.Gson();
 
