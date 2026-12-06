@@ -5,6 +5,9 @@ package pacote;
 // Os nomes dos atributos são os nomes dos campos no JSON:
 // {"tipo":"MENSAGEM","id":"...","remetente":"pedro","destinatario":"TODOS","conteudo":"oi",
 //  "modo":"fala","cor":"blue","avatar":"AvatarHomem.png","figurinha":null,"origem":"desktop","dataHora":"..."}
+// Mantém um formato padronizado de mensagem entre os
+// clientes Desktop, Web e Python, facilitando a
+// comunicação entre as diferentes implementações.
 public class Mensagem {
     private String tipo;          // operação: MENSAGEM
     private String id;            // UUID criado pelo cliente; evita gravar a mesma mensagem duas vezes
@@ -15,7 +18,7 @@ public class Mensagem {
     private String cor;           // cor do nickname
     private String avatar;        // arquivo do avatar
     private String figurinha;     // arquivo da figurinha/GIF, ou null
-    private String origem;        // desktop ou web; preenchido pelo middleware
+    private String origem;        // identifica o cliente de origem: desktop, web ou python
     private String dataHora;      // quando o middleware recebeu; preenchido pelo middleware
 
     public String getTipo(){
@@ -29,6 +32,9 @@ public class Mensagem {
     public String getId(){
         return this.id;
     }
+
+    // Preserva o identificador original da mensagem para
+    // auxiliar no controle de duplicidade durante o processamento.
 
     public void setId(String id){
         this.id = id;
