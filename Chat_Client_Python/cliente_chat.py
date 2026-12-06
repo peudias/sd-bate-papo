@@ -52,6 +52,8 @@ PORTA_MULTICAST = 6690
 # middleware.pem (gerado pelo certificados/gerar_certificados.bat). O contexto também confere
 # se o IP em que conectou está no certificado e combina a chave da sessão (AES-GCM) no handshake.
 CERTIFICADO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "certificados", "middleware.pem")
+# Utiliza o certificado compartilhado como referência de
+# confiança para validar a identidade do middleware.
 contexto_tls = ssl.create_default_context(cafile=CERTIFICADO)
 tls_mostrado = False  # mostra a versão do TLS no console só na primeira conexão
 
@@ -90,6 +92,8 @@ def conectar():
                 # Item 3: "embrulha" o socket TCP no TLS; aqui acontece o handshake
                 conexao = contexto_tls.wrap_socket(bruto, server_hostname=ip)
             except OSError:
+                    # Libera o socket caso a negociação TLS falhe,
+                    # evitando manter conexões abertas indevidamente.
                 bruto.close()
                 raise
             if not tls_mostrado:
@@ -116,6 +120,8 @@ def enviar_requisicao(pedido):
         # Lê até o "\n" da resposta
         recebido = b""
         while not recebido.endswith(b"\n"):
+                # Uma resposta TCP pode chegar dividida em vários
+                # segmentos, por isso a leitura continua até o delimitador.
             pedaco = conexao.recv(65536)
             if not pedaco:
                 break
@@ -305,6 +311,9 @@ class TelaChat:
             receptor.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             receptor.bind(("", PORTA_MULTICAST))
             # entra no grupo: a partir daqui o sistema operacional entrega os pacotes do grupo a este socket
+            # O endereço 0.0.0.0 deixa a escolha da interface de redes
+            # a cargo do sistema operacional. Adaptadores virtuais
+            # podem interferir no recebimento da publicidade.
             pedido = struct.pack("4s4s", socket.inet_aton(GRUPO_MULTICAST), socket.inet_aton("0.0.0.0"))
             receptor.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, pedido)
             while True:
@@ -319,6 +328,8 @@ class TelaChat:
     def processar_fila(self):
         try:
             while True:
+                    # Processa os eventos recebidos pelas threads de rede
+                    # sem bloquear a execução da interface gráfica.
                 tipo, dados = self.fila.get_nowait()
                 if tipo == "conversa":
                     self.janela.title("Chat Python - " + nickname + " - conectado ao middleware "
