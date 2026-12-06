@@ -2,8 +2,8 @@
 <%!
     // Formato ip:portaBase. [0] = A (principal), [1] = B (reserva).
     // Para a gravação com o B em outro computador, troque o segundo endereço pelo IP dele (ex.: "192.168.2.50:6661").
-    private static final String[] SERVIDORES = {"127.0.0.1:6661", "127.0.0.1:6671"};
-    private static final String[] NOMES_SERVIDORES = {"A", "B"};
+    private static final String[] SERVIDORES = {"127.0.0.1:6661", "192.168.2.136:6661"};
+    private static final String[] NOMES_SERVIDORES = {"127.0.0.1:6661", "192.168.2.136:6661"};
     // qual dos dois está sendo usado agora (começa pelo principal)
     private static volatile int servidorAtual = 0;
 

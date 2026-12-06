@@ -13,7 +13,7 @@ set NOME=A
 set PORTA=6661
 set BANCO_IP=localhost
 set BANCO=chat_sd
-set PARCEIRO=localhost:6671
+set PARCEIRO=192.168.2.136:6661
 cd /d "%~dp0"
 title Middleware %NOME%
 java -jar target\Chat_Middeware_Service-1.0-SNAPSHOT.jar %NOME% %PORTA% %BANCO_IP% %BANCO% %PARCEIRO%

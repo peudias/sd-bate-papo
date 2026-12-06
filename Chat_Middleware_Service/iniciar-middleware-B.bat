@@ -11,10 +11,10 @@ REM   BANCO     banco do B
 REM   PARCEIRO  o middleware A, no formato ip:portaBase
 REM             Teste no mesmo PC: localhost:6661   |   Gravacao: IP-DO-PC-DO-A:6661
 set NOME=B
-set PORTA=6671
+set PORTA=6661
 set BANCO_IP=localhost
 set BANCO=chat_sd_b
-set PARCEIRO=localhost:6661
+set PARCEIRO=192.168.2.140:6661
 cd /d "%~dp0"
 title Middleware %NOME%
 java -jar target\Chat_Middeware_Service-1.0-SNAPSHOT.jar %NOME% %PORTA% %BANCO_IP% %BANCO% %PARCEIRO%
