@@ -27,6 +27,10 @@ public class Util {
     private static final String SENHA_CERTIFICADOS = "sdchat2026";
     private static javax.net.ssl.SSLContext contextoTLS;
 
+    // Reutiliza o contexto TLS nas próximas conexões,
+    // evitando carregar o certificado a cada nova solicitação.
+    // O synchronized evita inicializações simultâneas.
+    
     public static synchronized javax.net.ssl.SSLContext getContextoTLS() throws Exception {
         if (contextoTLS == null) {
             java.security.KeyStore confianca = java.security.KeyStore.getInstance("PKCS12");
@@ -48,6 +52,8 @@ public class Util {
     public static java.net.Socket conectar(int deslocamento) throws Exception {
         Exception ultimoErro = null;
         for (int tentativa = 0; tentativa < servidores.length; tentativa++) {
+            // Prioriza o middleware atual e tenta o outro
+            // caso ocorra alguma falha na conexão.
             int indice = (servidorAtual + tentativa) % servidores.length;
             String ip = servidores[indice].split(":")[0];
             int porta = Integer.parseInt(servidores[indice].split(":")[1]) + deslocamento;
@@ -58,9 +64,13 @@ public class Util {
                 javax.net.ssl.SSLParameters parametros = client.getSSLParameters();
                 parametros.setEndpointIdentificationAlgorithm("HTTPS");
                 client.setSSLParameters(parametros);
+                // Limita o tempo de conexão e leitura para evitar
+                // esperas prolongadas quando o middleware fica indisponível.
                 client.connect(new java.net.InetSocketAddress(ip, porta), 2000);
                 client.setSoTimeout(3000);
                 client.startHandshake(); // handshake: confere o certificado e combina a chave da sessão
+                // Atualiza o middleware ativo somente após estabelecer
+                // uma conexão segura e concluir o handshake.
                 if (indice != servidorAtual) {
                     System.out.println("Util::conectar: middleware " + NOMES_SERVIDORES[servidorAtual]
                             + " indisponível, usando o middleware " + NOMES_SERVIDORES[indice]);
